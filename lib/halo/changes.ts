@@ -80,7 +80,7 @@ export function modelLabel(tag: string): string {
   const t = tag.toLowerCase()
   if (t.startsWith("claude")) return "Claude"
   if (t.startsWith("gpt")) return "ChatGPT"
-  if (t.startsWith("sonar")) return "Perplexity"
+  if (t.startsWith("sonar") || t.startsWith("perplexity")) return "Perplexity"
   if (t.startsWith("gemini")) return "Gemini"
   return tag
 }

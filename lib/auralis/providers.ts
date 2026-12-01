@@ -4,7 +4,7 @@
  * Vereinheitlicht 4 verschiedene KI-Anbieter hinter einer gemeinsamen `call()`-API:
  *   - Anthropic Claude Sonnet (via @anthropic-ai/sdk)
  *   - OpenAI GPT-4o (via fetch, OpenAI HTTP-API)
- *   - Perplexity Sonar (via fetch, OpenAI-kompatibel)
+ *   - Perplexity Sonar (via fetch, Agent API mit Websuche, siehe search-providers.ts)
  *   - Google Gemini 2.5 Flash (via fetch, Generative Language API)
  *
  * Wir verwenden bewusst die "Consumer-Default"-Modelle pro Anbieter, weil wir
@@ -22,6 +22,7 @@ import Anthropic from "@anthropic-ai/sdk"
 import type { ThinkingConfigParam } from "@anthropic-ai/sdk/resources/messages"
 import type { PlanType } from "@/lib/supabase/halo.types"
 import { fetchWithRetry } from "./http-retry"
+import { callPerplexityAgent } from "./search-providers"
 
 
 export type ProviderId = "claude-sonnet" | "gpt-4o" | "perplexity-sonar" | "gemini-flash"
@@ -150,51 +151,31 @@ export const openaiProvider: LLMProvider = {
   },
 }
 
-// ─── Perplexity Sonar ───────────────────────────────────────────────────────
+// ─── Perplexity (Agent API) ─────────────────────────────────────────────────
+
+/**
+ * Perplexity läuft über die Agent API mit Websuche (Sonar Chat Completions
+ * ist seit 27.09.2026 abgekündigt). Der Aufruf liegt in search-providers.ts;
+ * hier zählt nur der Antworttext, die Quellen nutzt Halo Tracking 2.0.
+ */
+export const PERPLEXITY_MODEL = "perplexity/sonar"
 
 export const perplexityProvider: LLMProvider = {
   id: "perplexity-sonar",
   label: "Perplexity",
+  // Bleibt "sonar" (measurement_answers.model): der Brief vergleicht Antworten
+  // über das Kennzeichen, ein neues würde falsche „neu/verloren“-Meldungen erzeugen.
   modelTag: "sonar",
   isConfigured: () => !!process.env.PERPLEXITY_API_KEY,
   async call(prompt, systemPrompt, maxTokens = DEFAULT_MAX_TOKENS, options) {
-    const apiKey = process.env.PERPLEXITY_API_KEY
-    if (!apiKey) throw new Error("PERPLEXITY_API_KEY missing")
-
-    const send = (withLocation: boolean) =>
-      fetchWithRetry("https://api.perplexity.ai/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: "sonar",
-          max_tokens: maxTokens,
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: prompt },
-          ],
-          ...(withLocation && options?.country
-            ? { web_search_options: { user_location: { country: options.country } } }
-            : {}),
-        }),
-      })
-
-    let res = await send(true)
-    // Falls der Standort-Parameter abgelehnt wird: einmal ohne wiederholen,
-    // damit die Messung nicht an einem Zusatzfeature scheitert.
-    if (res.status === 400 && options?.country) res = await send(false)
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "")
-      throw new Error(`Perplexity API ${res.status}: ${errText.slice(0, 200)}`)
-    }
-    const json = await res.json() as {
-      choices?: { message?: { content?: string } }[]
-      usage?: { prompt_tokens?: number; completion_tokens?: number }
-    }
-    reportUsage(options, json.usage?.prompt_tokens, json.usage?.completion_tokens)
-    return json.choices?.[0]?.message?.content ?? ""
+    const answer = await callPerplexityAgent(prompt, {
+      system: systemPrompt,
+      model: PERPLEXITY_MODEL,
+      country: options?.country,
+      maxTokens,
+    })
+    reportUsage(options, answer.usage.input, answer.usage.output)
+    return answer.text
   },
 }
 

@@ -43,3 +43,6 @@ next-env.d.ts
 # stray backup files from sandbox attempts
 package.json.bak
 ._*
+
+# Ergebnisse des Kostentests (scripts/tracking-cost-test.ts)
+/scripts/out/
