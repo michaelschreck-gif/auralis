@@ -3,25 +3,36 @@
  *
  * Schickt 50 realistische Prompts (5 Themen × 10, ca. 70 % ohne, 30 % mit Namen)
  * an alle Modelle mit Websuche und misst je Antwort Kosten, Dauer, Anzahl
- * Quellen und Fehler. Ergebnis: Markdown-Tabelle für den PR plus Rohdaten
- * (JSONL) in scripts/out/, dazu die Hochrechnung für Check und Halo Plus.
+ * Quellen und Fehler. Zusätzlich zwei Sparvarianten auf denselben 25 Prompts:
+ * Claude mit 1 statt 2 Suchen, Perplexity mit Fast Search.
+ * Ergebnis: Markdown-Tabelle für den PR plus Rohdaten (JSONL) in scripts/out/,
+ * dazu die Hochrechnung für Check und Halo Plus.
  *
- * KOSTET ECHTES GELD (ca. 2–3 $ für alle 200 Antworten). Ohne --run wird nur der
- * Plan mit grober Schätzung ausgegeben.
+ * KOSTET ECHTES GELD (ca. 3 $). Ohne --run wird nur der Plan mit grober
+ * Schätzung ausgegeben. Bei Erreichen von --budget (Standard 3 $) startet
+ * das Skript keine neuen Abfragen mehr.
  *
  *   npm run cost-test                       # nur Plan
- *   npm run cost-test -- --run              # alle 50 Prompts × alle konfigurierten Modelle
- *   npm run cost-test -- --run --limit=5 --providers=perplexity,claude
+ *   npm run cost-test -- --run              # kompletter Test
+ *   npm run cost-test -- --run --limit=5 --variants=perplexity,claude-1
  *   npm run cost-test -- --run --model.chatgpt=gpt-5.6-luna
  *
  * Schlüssel kommen aus der Umgebung (OPENAI_API_KEY, GOOGLE_AI_API_KEY,
- * PERPLEXITY_API_KEY, ANTHROPIC_API_KEY), z. B. per --env-file=.env.local
- * (im npm-Skript schon gesetzt).
+ * PERPLEXITY_API_KEY, ANTHROPIC_API_KEY), im npm-Skript aus .env.local.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import { ALL_SEARCH_PROVIDERS, type SearchAnswer, type SearchProvider, type SearchProviderId } from "../lib/auralis/search-providers"
+import {
+  chatgptSearchProvider,
+  claudeSearchProvider,
+  geminiSearchProvider,
+  perplexitySearchProvider,
+  type SearchAnswer,
+  type SearchCallOptions,
+  type SearchProvider,
+  type SearchProviderId,
+} from "../lib/auralis/search-providers"
 
 // ─── Prompt-Set ──────────────────────────────────────────────────────────────
 
@@ -125,41 +136,118 @@ const PROMPTS: TestPrompt[] = TOPICS.flatMap(t => [
 const SYSTEM = "You are a helpful assistant. Respond in the same language as the question. The person asking is located in Germany, Austria or Switzerland and cares about the local market."
 const COUNTRY = "DE"
 
-/** Halo Plus: 100 Prompts; Check: 10 Prompts × 3 Modelle (ohne Claude). */
+/** Halo Plus: 100 Prompts regulär; manuelle Nachmessung: 20 Prompts ohne Claude. Check: 10 Prompts × 3 Modelle. */
 const PLUS_PROMPTS = 100
+const PLUS_MANUAL_PROMPTS = 20
 const CHECK_PROMPTS = 10
-const CHECK_PROVIDERS: SearchProviderId[] = ["chatgpt", "gemini", "perplexity"]
 const PLUS_BUDGET_USD = 5
 
-/** Grobe Schätzung je Antwort für den Plan (ersetzt durch Messwerte, sobald --run läuft). */
-const ROUGH_USD: Record<SearchProviderId, number> = { chatgpt: 0.012, gemini: 0.017, perplexity: 0.006, claude: 0.02 }
+/** Ersatz, falls das Standardmodell von ChatGPT keine Websuche kann. */
+const CHATGPT_FALLBACK_MODEL = "gpt-5.6-luna"
 
-// ─── Argumente ───────────────────────────────────────────────────────────────
+// ─── Varianten ───────────────────────────────────────────────────────────────
+
+type Variant = {
+  key: string
+  label: string
+  provider: SearchProvider
+  model: string
+  opts: Partial<SearchCallOptions>
+  /** Nur auf der Teilmenge (jeder zweite Prompt) – Sparvarianten. */
+  subset: boolean
+  /** Grobe Schätzung je Antwort für den Plan. */
+  roughUsd: number
+  note?: string
+}
 
 const args = process.argv.slice(2)
 const arg = (name: string) => args.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3)
 const RUN = args.includes("--run")
 const LIMIT = Math.max(1, Math.min(PROMPTS.length, Number(arg("limit") ?? PROMPTS.length)))
 const CONCURRENCY = Math.max(1, Number(arg("concurrency") ?? 4))
-const wanted = arg("providers")?.split(",").map(s => s.trim()) ?? null
-const modelOverride = (id: SearchProviderId) => arg(`model.${id}`)
+const BUDGET_USD = Number(arg("budget") ?? 3)
+/** Puffer, weil bis zu CONCURRENCY Abfragen gleichzeitig laufen. */
+const BUDGET_MARGIN_USD = 0.15
+const wantedVariants = arg("variants")?.split(",").map(s => s.trim()) ?? null
+const modelFor = (p: SearchProvider) => arg(`model.${p.id}`) ?? p.model
 
-const providers: SearchProvider[] = ALL_SEARCH_PROVIDERS.filter(p => !wanted || wanted.includes(p.id))
+const ALL_VARIANTS: Variant[] = [
+  { key: "chatgpt", label: "ChatGPT", provider: chatgptSearchProvider, model: modelFor(chatgptSearchProvider), opts: {}, subset: false, roughUsd: 0.012 },
+  { key: "gemini", label: "Gemini", provider: geminiSearchProvider, model: modelFor(geminiSearchProvider), opts: {}, subset: false, roughUsd: 0.017 },
+  { key: "perplexity", label: "Perplexity", provider: perplexitySearchProvider, model: modelFor(perplexitySearchProvider), opts: {}, subset: false, roughUsd: 0.006 },
+  { key: "claude", label: "Claude, max. 2 Suchen", provider: claudeSearchProvider, model: modelFor(claudeSearchProvider), opts: { maxSearches: 2 }, subset: false, roughUsd: 0.02 },
+  { key: "perplexity-fast", label: "Perplexity Fast Search", provider: perplexitySearchProvider, model: modelFor(perplexitySearchProvider), opts: { searchType: "fast" }, subset: true, roughUsd: 0.004 },
+  { key: "claude-1", label: "Claude, max. 1 Suche", provider: claudeSearchProvider, model: modelFor(claudeSearchProvider), opts: { maxSearches: 1 }, subset: true, roughUsd: 0.012 },
+]
+
+const variants = ALL_VARIANTS.filter(v => !wantedVariants || wantedVariants.includes(v.key))
 const prompts = PROMPTS.slice(0, LIMIT)
+/** Teilmenge für die Sparvarianten: jeder zweite Prompt (gleiche Mischung aus Themen und Namen). */
+const subsetPrompts = prompts.filter((_, i) => i % 2 === 0)
+const promptsFor = (v: Variant) => (v.subset ? subsetPrompts : prompts)
 
-// ─── Auswertung ──────────────────────────────────────────────────────────────
+// ─── Messung ─────────────────────────────────────────────────────────────────
 
 type Row = {
+  variant: string
   provider: SearchProviderId
   model: string
   prompt: string
   topic: string
   branded: boolean
-  ok: boolean
+  status: "ok" | "error" | "skipped"
   error?: string
-  answer?: Omit<SearchAnswer, "text"> & { textLength: number; text: string }
+  answer?: SearchAnswer
   durationMs: number
 }
+
+let spentUsd = 0
+const overBudget = () => spentUsd >= BUDGET_USD - BUDGET_MARGIN_USD
+
+async function askOnce(v: Variant, p: TestPrompt): Promise<Row> {
+  const base = { variant: v.key, provider: v.provider.id, model: v.model, prompt: p.text, topic: p.topic, branded: p.branded }
+  if (overBudget()) return { ...base, status: "skipped", durationMs: 0 }
+  const started = Date.now()
+  try {
+    const answer = await v.provider.ask(p.text, { system: SYSTEM, country: COUNTRY, ...v.opts, model: v.model })
+    spentUsd += answer.costUsd ?? 0
+    return { ...base, status: "ok", answer, durationMs: answer.durationMs }
+  } catch (e) {
+    return { ...base, status: "error", error: (e instanceof Error ? e.message : String(e)).slice(0, 300), durationMs: Date.now() - started }
+  }
+}
+
+/** Kann das ChatGPT-Standardmodell keine Websuche (400/404), wird auf das Ersatzmodell gewechselt. */
+async function probeChatgpt(v: Variant): Promise<Row | null> {
+  if (v.provider.id !== "chatgpt" || arg("model.chatgpt")) return null
+  const first = await askOnce(v, promptsFor(v)[0])
+  if (first.status === "error" && /\b(400|404)\b/.test(first.error ?? "")) {
+    v.note = `\`${v.model}\` lehnte die Websuche ab (${(first.error ?? "").slice(0, 120)}); gemessen mit \`${CHATGPT_FALLBACK_MODEL}\`.`
+    console.log(`  ${v.note}`)
+    v.model = CHATGPT_FALLBACK_MODEL
+    return null
+  }
+  return first
+}
+
+async function measure(v: Variant): Promise<Row[]> {
+  const list = promptsFor(v)
+  const rows: Row[] = []
+  const probed = await probeChatgpt(v)
+  if (probed) rows.push(probed)
+  const todo = list.slice(rows.length)
+  let i = 0
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, todo.length) }, async () => {
+    while (i < todo.length) {
+      rows.push(await askOnce(v, todo[i++]))
+      process.stdout.write(`\r  ${v.label}: ${rows.length}/${list.length}  (bisher ${usd2(spentUsd)})`)
+    }
+  }))
+  process.stdout.write("\n")
+  return rows
+}
+
+// ─── Auswertung ──────────────────────────────────────────────────────────────
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0)
 function percentile(xs: number[], p: number) {
@@ -171,46 +259,16 @@ const usd = (n: number) => `$${n.toFixed(4)}`
 const usd2 = (n: number) => `$${n.toFixed(2)}`
 const sec = (ms: number) => `${(ms / 1000).toFixed(1)} s`
 
-async function pool<T>(items: T[], size: number, fn: (item: T) => Promise<void>) {
-  let i = 0
-  await Promise.all(Array.from({ length: Math.min(size, items.length) }, async () => {
-    while (i < items.length) await fn(items[i++])
-  }))
-}
-
-async function measure(provider: SearchProvider): Promise<Row[]> {
-  const model = modelOverride(provider.id) ?? provider.model
-  const rows: Row[] = []
-  let done = 0
-  await pool(prompts, CONCURRENCY, async p => {
-    const started = Date.now()
-    try {
-      const a = await provider.ask(p.text, { system: SYSTEM, country: COUNTRY, model })
-      rows.push({
-        provider: provider.id, model, prompt: p.text, topic: p.topic, branded: p.branded, ok: true,
-        answer: { ...a, textLength: a.text.length }, durationMs: a.durationMs,
-      })
-    } catch (e) {
-      rows.push({
-        provider: provider.id, model, prompt: p.text, topic: p.topic, branded: p.branded, ok: false,
-        error: (e instanceof Error ? e.message : String(e)).slice(0, 300), durationMs: Date.now() - started,
-      })
-    }
-    done++
-    process.stdout.write(`\r  ${provider.label}: ${done}/${prompts.length}`)
-  })
-  process.stdout.write("\n")
-  return rows
-}
-
 function summarize(rows: Row[]) {
-  const ok = rows.filter(r => r.ok && r.answer)
+  const ok = rows.filter(r => r.status === "ok" && r.answer)
+  const tried = rows.filter(r => r.status !== "skipped")
   const costs = ok.map(r => r.answer!.costUsd).filter((c): c is number => c !== null)
   const durations = ok.map(r => r.durationMs)
   return {
-    total: rows.length,
+    tried: tried.length,
+    skipped: rows.length - tried.length,
     ok: ok.length,
-    errorRate: rows.length ? (rows.length - ok.length) / rows.length : 0,
+    errorRate: tried.length ? (tried.length - ok.length) / tried.length : 0,
     unpriced: ok.length - costs.length,
     costPerAnswer: mean(costs),
     costTotal: costs.reduce((a, b) => a + b, 0),
@@ -222,55 +280,77 @@ function summarize(rows: Row[]) {
     searches: mean(ok.map(r => r.answer!.searches)),
     tokensIn: mean(ok.map(r => r.answer!.usage.input)),
     tokensOut: mean(ok.map(r => r.answer!.usage.output)),
-    textLength: mean(ok.map(r => r.answer!.textLength)),
-    errors: [...new Set(rows.filter(r => !r.ok).map(r => r.error ?? ""))].slice(0, 3),
+    errors: [...new Set(tried.filter(r => r.status === "error").map(r => r.error ?? ""))].slice(0, 3),
   }
 }
+type Summary = ReturnType<typeof summarize>
 
-// ─── Ablauf ──────────────────────────────────────────────────────────────────
+function tableRow(label: string, model: string, s: Summary) {
+  return `| ${label} (\`${model}\`) | ${s.ok}/${s.tried}${s.skipped ? ` (+${s.skipped} wegen Budget nicht gestartet)` : ""} | ${(s.errorRate * 100).toFixed(0)} % | ${usd(s.costPerAnswer)}${s.unpriced ? ` (${s.unpriced} ohne Preis)` : ""} | ${usd(s.costTotal)} | ${sec(s.durationAvg)} / ${sec(s.durationP90)} | ${s.cited.toFixed(1)} | ${s.consulted.toFixed(1)} | ${s.withoutSources} | ${s.searches.toFixed(1)} | ${Math.round(s.tokensIn)} / ${Math.round(s.tokensOut)} |`
+}
 
 async function main() {
-  console.log(`Halo Tracking 2.0 – Kostentest: ${prompts.length} Prompts × ${providers.length} Modelle`)
-  for (const p of providers) {
-    const model = modelOverride(p.id) ?? p.model
-    console.log(`  ${p.label.padEnd(11)} ${model.padEnd(24)} ${p.isConfigured() ? "Schlüssel da" : "SCHLÜSSEL FEHLT – wird übersprungen"}`)
+  console.log(`Halo Tracking 2.0 – Kostentest: ${prompts.length} Prompts (Sparvarianten: ${subsetPrompts.length}), Budget ${usd2(BUDGET_USD)}`)
+  for (const v of variants) {
+    console.log(`  ${v.label.padEnd(24)} ${v.model.padEnd(24)} ${promptsFor(v).length} Prompts  ${v.provider.isConfigured() ? "Schlüssel da" : "SCHLÜSSEL FEHLT – wird übersprungen"}`)
   }
-  const ready = providers.filter(p => p.isConfigured())
+  const ready = variants.filter(v => v.provider.isConfigured())
 
   if (!RUN) {
-    const est = providers.reduce((a, p) => a + ROUGH_USD[p.id] * prompts.length, 0)
-    console.log(`\nGrobe Schätzung für alle gewählten Modelle: ~${usd2(est)}. Zum Ausführen --run anhängen.`)
+    const est = variants.reduce((a, v) => a + v.roughUsd * promptsFor(v).length, 0)
+    console.log(`\nGrobe Schätzung für alle gewählten Varianten: ~${usd2(est)} (Bremse bei ${usd2(BUDGET_USD)}). Zum Ausführen --run anhängen.`)
     return
   }
-  if (ready.length === 0) throw new Error("Kein Modell konfiguriert – API-Schlüssel per --env-file mitgeben.")
+  if (ready.length === 0) throw new Error("Kein Modell konfiguriert – API-Schlüssel in .env.local eintragen.")
 
+  // Varianten nacheinander (Grundmessung zuerst, Sparvarianten zuletzt), Prompts je Variante parallel.
   const rows: Row[] = []
-  // Modelle nacheinander, Prompts je Modell parallel (Rate-Limits schonen).
-  for (const p of ready) rows.push(...await measure(p))
+  for (const v of ready) rows.push(...await measure(v))
 
-  const byProvider = new Map(ready.map(p => [p.id, summarize(rows.filter(r => r.provider === p.id))]))
+  const sum = new Map(ready.map(v => [v.key, summarize(rows.filter(r => r.variant === v.key))]))
+  const subsetTexts = new Set(subsetPrompts.map(p => p.text))
+  const onSubset = (key: string) => summarize(rows.filter(r => r.variant === key && subsetTexts.has(r.prompt)))
+
   const date = new Date().toISOString().slice(0, 10)
   const lines: string[] = []
   lines.push(`### Kostentest Halo Tracking 2.0 (${date})`, "")
-  lines.push(`${prompts.length} Prompts (5 Themen, ${prompts.filter(p => p.branded).length} mit Namen), Markt DACH, je Prompt und Modell 1 Antwort.`, "")
-  lines.push("| Modell | Antworten | Fehler | Kosten/Antwort | Kosten gesamt | Dauer Ø / P90 | Quellen zitiert Ø | Quellen gelesen Ø | ohne Quellen | Suchen Ø | Tokens ein/aus Ø |")
+  lines.push(`${prompts.length} Prompts (5 Themen, ${prompts.filter(p => p.branded).length} mit Namen), Markt DACH, je Prompt und Modell 1 Antwort. Sparvarianten auf denselben ${subsetPrompts.length} Prompts, zum Vergleich die Standardvariante auf diesen ${subsetPrompts.length} Prompts.`, "")
+  lines.push("| Variante | Antworten | Fehler | Kosten/Antwort | Kosten gesamt | Dauer Ø / P90 | Quellen zitiert Ø | Quellen gelesen Ø | ohne Quellen | Suchen Ø | Tokens ein/aus Ø |")
   lines.push("|---|---|---|---|---|---|---|---|---|---|---|")
-  for (const p of ready) {
-    const s = byProvider.get(p.id)!
-    const model = rows.find(r => r.provider === p.id)?.model ?? p.model
-    lines.push(`| ${p.label} (\`${model}\`) | ${s.ok}/${s.total} | ${(s.errorRate * 100).toFixed(0)} % | ${usd(s.costPerAnswer)}${s.unpriced ? ` (${s.unpriced} ohne Preis)` : ""} | ${usd(s.costTotal)} | ${sec(s.durationAvg)} / ${sec(s.durationP90)} | ${s.cited.toFixed(1)} | ${s.consulted.toFixed(1)} | ${s.withoutSources} | ${s.searches.toFixed(1)} | ${Math.round(s.tokensIn)} / ${Math.round(s.tokensOut)} |`)
+  for (const v of ready.filter(x => !x.subset)) lines.push(tableRow(v.label, v.model, sum.get(v.key)!))
+  for (const v of ready.filter(x => x.subset)) {
+    const base = ready.find(x => !x.subset && x.provider.id === v.provider.id)
+    if (base) lines.push(tableRow(`${base.label} – nur die ${subsetPrompts.length} Vergleichs-Prompts`, base.model, onSubset(base.key)))
+    lines.push(tableRow(v.label, v.model, sum.get(v.key)!))
   }
 
-  const perAnswer = (id: SearchProviderId) => byProvider.get(id)?.costPerAnswer
-  const plusModels = ready.map(p => p.id)
-  const plus = plusModels.reduce((a, id) => a + (perAnswer(id) ?? 0) * PLUS_PROMPTS, 0)
-  const check = CHECK_PROVIDERS.reduce((a, id) => a + (perAnswer(id) ?? 0) * CHECK_PROMPTS, 0)
-  lines.push("", "**Hochrechnung je Konto und Monat (nur KI-Antworten, ohne Sentiment-Bewertung und Google/DataForSEO):**", "")
-  lines.push(`- Halo Plus: ${PLUS_PROMPTS} Prompts × ${plusModels.length} Modelle (${plusModels.join(", ")}) = **${usd2(plus)}**${plusModels.length < 4 ? " – nicht alle vier KI-Modelle gemessen" : ""}; mit manueller Nachmessung (2 Läufe) ${usd2(plus * 2)}`)
-  lines.push(`- Check: ${CHECK_PROMPTS} Prompts × ${CHECK_PROVIDERS.length} Modelle = **${usd2(check)}**`)
-  lines.push(`- Rahmen Halo Plus: ≤ ~${usd2(PLUS_BUDGET_USD)} → ${plus <= PLUS_BUDGET_USD ? "eingehalten (1 Lauf)" : "**ÜBERSCHRITTEN – Michael fragen**"}`)
-  const errs = ready.flatMap(p => byProvider.get(p.id)!.errors.map(e => `- ${p.label}: ${e}`))
+  // Hochrechnung: Kosten je Antwort der jeweils gewählten Variante.
+  const per = (key: string) => sum.get(key)?.costPerAnswer ?? null
+  const scenario = (keys: Record<SearchProviderId, string>) => {
+    const missing = Object.values(keys).filter(k => per(k) === null)
+    const regular = (Object.values(keys) as string[]).reduce((a, k) => a + (per(k) ?? 0) * PLUS_PROMPTS, 0)
+    const manual = (["chatgpt", "gemini", "perplexity"] as const).reduce((a, id) => a + (per(keys[id]) ?? 0) * PLUS_MANUAL_PROMPTS, 0)
+    return { regular, manual, missing }
+  }
+  const standard = scenario({ chatgpt: "chatgpt", gemini: "gemini", perplexity: "perplexity", claude: "claude" })
+  const saving = scenario({ chatgpt: "chatgpt", gemini: "gemini", perplexity: "perplexity-fast", claude: "claude-1" })
+  const check = (["chatgpt", "gemini", "perplexity"] as const).reduce((a, k) => a + (per(k) ?? 0) * CHECK_PROMPTS, 0)
+  const verdict = (n: number) => (n <= PLUS_BUDGET_USD ? "eingehalten" : "**überschritten**")
+  const gap = (s: { missing: string[] }) => (s.missing.length ? ` _(ohne Messwert: ${s.missing.join(", ")})_` : "")
+
+  lines.push("", "**Hochrechnung je Konto und Monat** (nur KI-Antworten; ohne Sentiment-Bewertung und Google/DataForSEO; Gemini ohne Freikontingent):", "")
+  lines.push("| Tarif / Szenario | Reguläre Messung | Manuelle Nachmessung | Rahmen ≤ $5 (regulär) |")
+  lines.push("|---|---|---|---|")
+  lines.push(`| Halo Plus, Standard (Claude 2 Suchen, Perplexity normal)${gap(standard)} | ${usd2(standard.regular)} | ${usd2(standard.manual)} | ${verdict(standard.regular)} |`)
+  lines.push(`| Halo Plus, Sparvariante (Claude 1 Suche, Perplexity Fast)${gap(saving)} | ${usd2(saving.regular)} | ${usd2(saving.manual)} | ${verdict(saving.regular)} |`)
+  lines.push(`| Check (${CHECK_PROMPTS} Prompts × 3 Modelle) | ${usd2(check)} | – | – |`)
+  lines.push("", `Halo Plus: ${PLUS_PROMPTS} Prompts × 4 Modelle regulär; Nachmessung ${PLUS_MANUAL_PROMPTS} Prompts × 3 Modelle (ohne Claude).`)
+
+  const notes = ready.filter(v => v.note).map(v => `- ${v.label}: ${v.note}`)
+  if (notes.length) lines.push("", "**Hinweise:**", "", ...notes)
+  const errs = ready.flatMap(v => sum.get(v.key)!.errors.map(e => `- ${v.label}: ${e}`))
   if (errs.length) lines.push("", "**Fehlermeldungen (Auszug):**", "", ...errs)
+  lines.push("", `Gesamtkosten dieses Tests: ${usd2(spentUsd)} (Budget ${usd2(BUDGET_USD)}).`)
 
   const outDir = path.join(process.cwd(), "scripts", "out")
   mkdirSync(outDir, { recursive: true })

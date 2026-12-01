@@ -38,6 +38,10 @@ export type SearchCallOptions = {
   /** Anderes Modell als der Standard (Kostentest, Vergleich). */
   model?: string
   maxTokens?: number
+  /** Claude: Höchstzahl Suchen je Antwort (Standard CLAUDE_MAX_SEARCHES). */
+  maxSearches?: number
+  /** Perplexity: „fast“ = schnellere, günstigere Suche (1 $ statt 2,50 $ je 1.000). */
+  searchType?: "fast"
 }
 
 export type SearchAnswer = ParsedAnswer & {
@@ -202,7 +206,7 @@ export const PERPLEXITY_AGENT_URL = "https://api.perplexity.ai/v1/agent"
  */
 export async function callPerplexityAgent(
   prompt: string,
-  options: { system: string; model: string; country?: string; maxTokens?: number },
+  options: { system: string; model: string; country?: string; maxTokens?: number; searchType?: "fast" },
 ): Promise<ParsedAnswer> {
   const apiKey = process.env.PERPLEXITY_API_KEY
   if (!apiKey) throw new Error("PERPLEXITY_API_KEY missing")
@@ -217,6 +221,7 @@ export async function callPerplexityAgent(
         input: prompt,
         tools: [{
           type: "web_search",
+          ...(options.searchType ? { search_type: options.searchType } : {}),
           ...(withLocation && options.country ? { user_location: { country: options.country } } : {}),
         }],
         max_output_tokens: options.maxTokens ?? DEFAULT_MAX_TOKENS,
@@ -236,7 +241,9 @@ export const perplexitySearchProvider: SearchProvider = {
   ask(prompt, options) {
     const model = options.model ?? this.model
     return timed("perplexity", model, () =>
-      callPerplexityAgent(prompt, { system: options.system, model, country: options.country, maxTokens: options.maxTokens }),
+      callPerplexityAgent(prompt, {
+        system: options.system, model, country: options.country, maxTokens: options.maxTokens, searchType: options.searchType,
+      }),
     )
   },
 }
@@ -262,7 +269,7 @@ export const claudeSearchProvider: SearchProvider = {
       const tool: Anthropic.WebSearchTool20250305 = {
         type: "web_search_20250305",
         name: "web_search",
-        max_uses: CLAUDE_MAX_SEARCHES,
+        max_uses: options.maxSearches ?? CLAUDE_MAX_SEARCHES,
         ...(options.country ? { user_location: { type: "approximate", country: options.country } } : {}),
       }
       const messages: Anthropic.MessageParam[] = [{ role: "user", content: prompt }]
