@@ -123,12 +123,13 @@ alter table public.tracking_measurements  enable row level security;
 alter table public.tracking_answers       enable row level security;
 alter table public.model_calls            enable row level security;
 
--- Prompts: lesen und (für Halo Plus, geprüft in der Server Action) ändern wie alles an einer Person.
-drop policy if exists "prompts: person access" on public.prompts;
-create policy "prompts: person access" on public.prompts
-  for all using (public.can_access_person(person_id)) with check (public.can_access_person(person_id));
+-- Nutzer lesen nur; geschrieben wird per service_role. Prompts ändern (nur Halo Plus)
+-- läuft über eine Server Action, die den Tarif prüft – so kann ein Check-Konto sein
+-- festes Set nicht direkt über die API ändern.
+drop policy if exists "prompts: person read" on public.prompts;
+create policy "prompts: person read" on public.prompts
+  for select using (public.can_access_person(person_id));
 
--- Messergebnisse: nur lesen; geschrieben wird per service_role.
 drop policy if exists "tracking_measurements: person read" on public.tracking_measurements;
 create policy "tracking_measurements: person read" on public.tracking_measurements
   for select using (public.can_access_person(person_id));
