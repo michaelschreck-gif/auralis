@@ -108,8 +108,10 @@ function promptContext(person: PersonRow, topic: Pick<TopicRow, "name">): Prompt
 }
 
 /**
- * Legt für Themen ohne Prompt-Set eines an. Halo Plus verteilt das Kontingent auf alle
- * aktiven Themen; bestehende Sets bleiben, wie sie sind (auch wenn ein Thema dazukommt).
+ * Legt für das gemessene Thema ein Prompt-Set an, falls es noch keines hat. Nur dieses Thema,
+ * damit parallele Messungen mehrerer Themen einer Person keine doppelten Sets anlegen.
+ * Halo Plus verteilt das Kontingent auf alle aktiven Themen, aber nie über das, was im Konto
+ * noch frei ist (Nutzer können Prompts zwischen Themen verschieben); bestehende Sets bleiben.
  */
 export async function ensurePromptSets(
   db: HaloClient,
@@ -117,20 +119,22 @@ export async function ensurePromptSets(
   topics: Pick<TopicRow, "id" | "name">[],
   plan: TrackingPlan,
   log: (row: Omit<CallLog, "person_id">) => void,
+  onlyTopicId: string,
 ): Promise<void> {
   const { data: existing, error } = await db
     .from("prompts")
-    .select("topic_id")
+    .select("topic_id, selected")
     .eq("person_id", person.id)
     .is("archived_at", null)
   if (error) throw new Error(`Prompts konnten nicht geladen werden: ${error.message}`)
   const withSet = new Set((existing ?? []).map(p => p.topic_id))
   const allocation = promptAllocation({ perTopic: plan.promptsPerTopic, total: plan.promptsTotal, topicCount: topics.length })
+  const free = plan.promptsTotal === null ? Infinity : Math.max(0, plan.promptsTotal - (existing ?? []).filter(p => p.selected).length)
   const language = MARKETS[person.market].language
 
   for (const [i, topic] of topics.entries()) {
-    if (withSet.has(topic.id)) continue
-    const n = allocation[i] ?? 0
+    if (topic.id !== onlyTopicId || withSet.has(topic.id)) continue
+    const n = Math.min(allocation[i] ?? 0, free)
     if (n === 0) continue
     const ctx = promptContext(person, topic)
     // Halo Plus bekommt mehr Vorschläge als Plätze, damit es etwas zum Tauschen gibt (Konzept: bis zu 40).
@@ -214,7 +218,7 @@ export async function runTrackingMeasurement(
       .eq("is_active", true)
       .order("created_at", { ascending: true })
     const activeTopics = topics && topics.some(t => t.id === topic.id) ? topics : [...(topics ?? []), { id: topic.id, name: topic.name }]
-    await ensurePromptSets(db, person, activeTopics, plan, log)
+    await ensurePromptSets(db, person, activeTopics, plan, log, topic.id)
 
     // Rang: im Check je Thema, in Halo Plus über alle Themen des Kontos („die 50 wichtigsten“).
     const { data: prompts, error: promptsError } = await db
