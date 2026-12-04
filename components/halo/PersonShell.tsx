@@ -16,22 +16,33 @@ const icon = (d: string) => (
 
 const ICON_SCORE = icon("M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5")
 const ICON_STEPS = icon("M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9")
+const ICON_PROMPTS = icon("M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5")
+const ICON_SOURCES = icon("M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7")
 const ICON_PARTNER = icon("M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z")
 
 /**
  * Navigation einer Person. `simple` (kostenloser Check): nur Ergebnis, nächste Schritte und
  * Umsetzung durch entrenous. Bezahlte Tarife sehen zusätzlich die Detailbereiche.
+ * `tracking` (Halo Tracking 2.0, HALO_TRACKING_V2): zusätzlich Prompts und Quellen.
  */
-function navFor(base: string, simple: boolean): NavItem[] {
+function navFor(base: string, simple: boolean, tracking: boolean): NavItem[] {
+  const v2: NavItem[] = tracking
+    ? [
+        { href: `${base}/prompts`, label: "Prompts", icon: ICON_PROMPTS },
+        { href: `${base}/quellen`, label: "Quellen", icon: ICON_SOURCES },
+      ]
+    : []
   if (simple) {
     return [
       { href: base, label: "Halo Score", icon: ICON_SCORE },
+      ...v2,
       { href: `${base}/massnahmen`, label: "Nächste Schritte", icon: ICON_STEPS },
       { href: `${base}/leistungen`, label: "Umsetzung durch entrenous", icon: ICON_PARTNER },
     ]
   }
   return [
     { href: base, label: "Halo Score", icon: ICON_SCORE },
+    ...v2,
     { href: `${base}/massnahmen`, label: "Nächste Schritte", icon: ICON_STEPS },
     { href: `${base}/ki`, label: "KI-Sichtbarkeit", icon: icon("M4 6h16M4 12h10M4 18h7M18 15l3 3-3 3") },
     { href: `${base}/google`, label: "Google-Sichtbarkeit", icon: icon("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.3-4.3") },
@@ -48,6 +59,7 @@ export default function PersonShell({
   teamPersons,
   isOwner,
   simple = false,
+  tracking = false,
   children,
 }: {
   personId: string
@@ -59,12 +71,14 @@ export default function PersonShell({
   isOwner: boolean
   /** Kostenloser Check: reduzierte Navigation. */
   simple?: boolean
+  /** Halo Tracking 2.0: Seiten Prompts und Quellen. */
+  tracking?: boolean
   children: React.ReactNode
 }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const base = `/p/${personId}`
-  const items = navFor(base, simple)
+  const items = navFor(base, simple, tracking)
   const settingsHref = `${base}/einstellungen`
 
   const isActive = (href: string) => (href === base ? pathname === base : pathname === href || pathname.startsWith(href + "/"))

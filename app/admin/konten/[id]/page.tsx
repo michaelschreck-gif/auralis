@@ -12,6 +12,10 @@ export const dynamic = "force-dynamic"
 // „Messen“ startet Jobs per after() – bis zu 300 s.
 export const maxDuration = 300
 
+const COST_DAYS = 30
+const usd = (n: number) => `${n.toFixed(2).replace(".", ",")} $`
+const costSince = () => new Date(Date.now() - COST_DAYS * 86_400_000).toISOString()
+
 export default async function AdminKonto({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const { service: db } = await requireAdminPage()
@@ -32,6 +36,23 @@ export default async function AdminKonto({ params }: { params: Promise<{ id: str
   const overviews = await Promise.all((persons ?? []).map(p => loadPersonOverview(db, p.id)))
   const personIds = new Set((persons ?? []).map(p => p.id))
   const recentJobs = (jobs ?? []).filter(j => personIds.has(j.person_id)).slice(0, 10)
+  // Halo Tracking 2.0: Modellkosten der letzten 30 Tage (model_calls; ohne Tabelle leer).
+  const { data: calls } = personIds.size
+    ? await db
+        .from("model_calls")
+        .select("purpose, cost_usd, ok")
+        .in("person_id", [...personIds])
+        .gte("created_at", costSince())
+    : { data: null }
+  const costs = (calls ?? []).reduce(
+    (acc, c) => {
+      acc.total += Number(c.cost_usd ?? 0)
+      acc[c.purpose] = (acc[c.purpose] ?? 0) + Number(c.cost_usd ?? 0)
+      if (!c.ok) acc.failed++
+      return acc
+    },
+    { total: 0, failed: 0 } as Record<string, number>,
+  )
 
   return (
     <div className="space-y-6">
@@ -96,6 +117,16 @@ export default async function AdminKonto({ params }: { params: Promise<{ id: str
         })}
         {(persons ?? []).length === 0 && <p className="text-sm text-[#6B625A]">Noch keine Person angelegt.</p>}
       </section>
+
+      {calls && calls.length > 0 && (
+        <section className={`${card} p-5`}>
+          <h2 className="text-sm font-semibold text-[#0E1916]">Modellkosten (Tracking 2.0, letzte {COST_DAYS} Tage)</h2>
+          <p className="mt-2 text-sm text-[#0E1916] tabular-nums">
+            {usd(costs.total)} gesamt · Messung {usd(costs.measure ?? 0)} · Ton {usd(costs.sentiment ?? 0)} · Prompt-Vorschläge {usd(costs.prompt_suggest ?? 0)}
+          </p>
+          <p className="text-xs text-[#9A9089] mt-1">{calls.length} Aufrufe{costs.failed ? `, davon ${costs.failed} fehlgeschlagen` : ""}</p>
+        </section>
+      )}
 
       <section className={`${card} p-5`}>
         <h2 className="text-sm font-semibold text-[#0E1916]">Letzte Messungen</h2>

@@ -3,6 +3,7 @@ import { planOfPerson } from "@/lib/halo/plan-db"
 import { planLimits } from "@/lib/halo/plans"
 import { MARKET_LIST } from "@/lib/auralis/markets"
 import { slugify } from "@/lib/public-profile"
+import { trackingUi } from "@/lib/halo/tracking-load"
 import PersonSettings from "@/components/halo/PersonSettings"
 import PublicProfileSettings from "@/components/halo/PublicProfileSettings"
 import { PageHeader } from "@/components/halo/ui"
@@ -23,6 +24,11 @@ export default async function EinstellungenPage({ params }: { params: Promise<{ 
     planOfPerson(db, id),
   ])
   if (!person) return null
+  // Eigene Quellen (Halo Tracking 2.0): Spalten gibt es erst mit der Migration, daher nur mit Flag laden.
+  const ui = await trackingUi(db, id)
+  const { data: sources } = ui.enabled
+    ? await db.from("persons").select("linkedin_url, own_source_urls").eq("id", id).single()
+    : { data: null }
 
   // Öffentliche Profile liegen auf der Webseite (digital-halo.de), nicht im Tool.
   const siteOrigin = process.env.NEXT_PUBLIC_SITE_URL ?? ""
@@ -35,6 +41,7 @@ export default async function EinstellungenPage({ params }: { params: Promise<{ 
         topics={topics ?? []}
         markets={MARKET_LIST.map(m => ({ id: m.id, label: m.label }))}
         maxTopics={planLimits(plan).topicsPerPerson}
+        sources={sources}
       />
       <PublicProfileSettings
         personId={person.id}
