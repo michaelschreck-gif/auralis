@@ -178,6 +178,9 @@ const ALL_VARIANTS: Variant[] = [
   { key: "claude", label: "Claude, max. 2 Suchen", provider: claudeSearchProvider, model: modelFor(claudeSearchProvider), opts: { maxSearches: 2 }, subset: false, roughUsd: 0.02 },
   { key: "perplexity-fast", label: "Perplexity Fast Search", provider: perplexitySearchProvider, model: modelFor(perplexitySearchProvider), opts: { searchType: "fast" }, subset: true, roughUsd: 0.004 },
   { key: "claude-1", label: "Claude, max. 1 Suche", provider: claudeSearchProvider, model: modelFor(claudeSearchProvider), opts: { maxSearches: 1 }, subset: true, roughUsd: 0.012 },
+  // Gemini hat keinen Parameter für die Zahl der Suchanfragen: einmal per Anweisung begrenzt, einmal mit dem größeren Modell.
+  { key: "gemini-1q", label: "Gemini, Anweisung 1 Suche", provider: geminiSearchProvider, model: modelFor(geminiSearchProvider), opts: { system: `${SYSTEM} Use at most one web search query.` }, subset: true, roughUsd: 0.02 },
+  { key: "gemini-38", label: "Gemini 3.8 Flash", provider: geminiSearchProvider, model: "gemini-3.8-flash", opts: {}, subset: true, roughUsd: 0.03 },
 ]
 
 const variants = ALL_VARIANTS.filter(v => !wantedVariants || wantedVariants.includes(v.key))
@@ -270,7 +273,8 @@ function summarize(rows: Row[]) {
     ok: ok.length,
     errorRate: tried.length ? (tried.length - ok.length) / tried.length : 0,
     unpriced: ok.length - costs.length,
-    costPerAnswer: mean(costs),
+    // null statt 0, damit die Hochrechnung fehlende Messwerte nicht als kostenlos zählt.
+    costPerAnswer: costs.length ? mean(costs) : null,
     costTotal: costs.reduce((a, b) => a + b, 0),
     durationAvg: mean(durations),
     durationP90: percentile(durations, 90),
@@ -286,7 +290,7 @@ function summarize(rows: Row[]) {
 type Summary = ReturnType<typeof summarize>
 
 function tableRow(label: string, model: string, s: Summary) {
-  return `| ${label} (\`${model}\`) | ${s.ok}/${s.tried}${s.skipped ? ` (+${s.skipped} wegen Budget nicht gestartet)` : ""} | ${(s.errorRate * 100).toFixed(0)} % | ${usd(s.costPerAnswer)}${s.unpriced ? ` (${s.unpriced} ohne Preis)` : ""} | ${usd(s.costTotal)} | ${sec(s.durationAvg)} / ${sec(s.durationP90)} | ${s.cited.toFixed(1)} | ${s.consulted.toFixed(1)} | ${s.withoutSources} | ${s.searches.toFixed(1)} | ${Math.round(s.tokensIn)} / ${Math.round(s.tokensOut)} |`
+  return `| ${label} (\`${model}\`) | ${s.ok}/${s.tried}${s.skipped ? ` (+${s.skipped} wegen Budget nicht gestartet)` : ""} | ${(s.errorRate * 100).toFixed(0)} % | ${s.costPerAnswer === null ? "–" : usd(s.costPerAnswer)}${s.unpriced ? ` (${s.unpriced} ohne Preis)` : ""} | ${usd(s.costTotal)} | ${sec(s.durationAvg)} / ${sec(s.durationP90)} | ${s.cited.toFixed(1)} | ${s.consulted.toFixed(1)} | ${s.withoutSources} | ${s.searches.toFixed(1)} | ${Math.round(s.tokensIn)} / ${Math.round(s.tokensOut)} |`
 }
 
 async function main() {
@@ -328,22 +332,25 @@ async function main() {
   const per = (key: string) => sum.get(key)?.costPerAnswer ?? null
   const scenario = (keys: Record<SearchProviderId, string>) => {
     const missing = Object.values(keys).filter(k => per(k) === null)
-    const regular = (Object.values(keys) as string[]).reduce((a, k) => a + (per(k) ?? 0) * PLUS_PROMPTS, 0)
-    const manual = (["chatgpt", "gemini", "perplexity"] as const).reduce((a, id) => a + (per(keys[id]) ?? 0) * PLUS_MANUAL_PROMPTS, 0)
+    const regular = missing.length ? null : (Object.values(keys) as string[]).reduce((a, k) => a + per(k)! * PLUS_PROMPTS, 0)
+    const manualKeys = (["chatgpt", "gemini", "perplexity"] as const).map(id => keys[id])
+    const manual = manualKeys.some(k => per(k) === null) ? null : manualKeys.reduce((a, k) => a + per(k)! * PLUS_MANUAL_PROMPTS, 0)
     return { regular, manual, missing }
   }
   const standard = scenario({ chatgpt: "chatgpt", gemini: "gemini", perplexity: "perplexity", claude: "claude" })
   const saving = scenario({ chatgpt: "chatgpt", gemini: "gemini", perplexity: "perplexity-fast", claude: "claude-1" })
-  const check = (["chatgpt", "gemini", "perplexity"] as const).reduce((a, k) => a + (per(k) ?? 0) * CHECK_PROMPTS, 0)
-  const verdict = (n: number) => (n <= PLUS_BUDGET_USD ? "eingehalten" : "**überschritten**")
+  const checkKeys = ["chatgpt", "gemini", "perplexity"]
+  const check = checkKeys.some(k => per(k) === null) ? null : checkKeys.reduce((a, k) => a + per(k)! * CHECK_PROMPTS, 0)
+  const money = (n: number | null) => (n === null ? "nicht berechenbar" : usd2(n))
+  const verdict = (n: number | null) => (n === null ? "offen" : n <= PLUS_BUDGET_USD ? "eingehalten" : "**überschritten**")
   const gap = (s: { missing: string[] }) => (s.missing.length ? ` _(ohne Messwert: ${s.missing.join(", ")})_` : "")
 
   lines.push("", "**Hochrechnung je Konto und Monat** (nur KI-Antworten; ohne Sentiment-Bewertung und Google/DataForSEO; Gemini ohne Freikontingent):", "")
   lines.push("| Tarif / Szenario | Reguläre Messung | Manuelle Nachmessung | Rahmen ≤ $5 (regulär) |")
   lines.push("|---|---|---|---|")
-  lines.push(`| Halo Plus, Standard (Claude 2 Suchen, Perplexity normal)${gap(standard)} | ${usd2(standard.regular)} | ${usd2(standard.manual)} | ${verdict(standard.regular)} |`)
-  lines.push(`| Halo Plus, Sparvariante (Claude 1 Suche, Perplexity Fast)${gap(saving)} | ${usd2(saving.regular)} | ${usd2(saving.manual)} | ${verdict(saving.regular)} |`)
-  lines.push(`| Check (${CHECK_PROMPTS} Prompts × 3 Modelle) | ${usd2(check)} | – | – |`)
+  lines.push(`| Halo Plus, Standard (Claude 2 Suchen, Perplexity normal)${gap(standard)} | ${money(standard.regular)} | ${money(standard.manual)} | ${verdict(standard.regular)} |`)
+  lines.push(`| Halo Plus, Sparvariante (Claude 1 Suche, Perplexity Fast)${gap(saving)} | ${money(saving.regular)} | ${money(saving.manual)} | ${verdict(saving.regular)} |`)
+  lines.push(`| Check (${CHECK_PROMPTS} Prompts × 3 Modelle) | ${money(check)} | – | – |`)
   lines.push("", `Halo Plus: ${PLUS_PROMPTS} Prompts × 4 Modelle regulär; Nachmessung ${PLUS_MANUAL_PROMPTS} Prompts × 3 Modelle (ohne Claude).`)
 
   const notes = ready.filter(v => v.note).map(v => `- ${v.label}: ${v.note}`)
