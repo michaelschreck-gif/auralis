@@ -99,5 +99,14 @@ export const SEARCH_SETTINGS = {
   claude: { model: "claude-haiku-5-5", maxSearches: 1 },
 } as const
 
+/** Günstiges Modell für Prompt-Vorschläge und Sentiment-Bewertung (ohne Websuche). */
+export const HELPER_MODEL = "claude-haiku-5-5"
+
+/** Gleichzeitige Modellaufrufe je Messung (Antwortzeit gegen Rate-Limits der Anbieter). */
+export const MEASURE_CONCURRENCY = 8
+
+/** Abstand der regulären Messung in Tagen („monatlich“), mit etwas Spielraum für den Cron. */
+export const REGULAR_INTERVAL_DAYS = 28
+
 /** Halo Score: Gewichte der drei Kennzahlen (Summe 1). */
 export const SCORE_WEIGHTS = { mentions: 0.5, citations: 0.3, sentiment: 0.2 } as const

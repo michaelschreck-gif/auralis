@@ -4,7 +4,8 @@
  * Holt alle fälligen Themen (get_due_topics) und startet je Thema einen Job
  * in einer eigenen Funktionsinstanz (/api/internal/run-job), damit Themen
  * parallel laufen und jeder Lauf die vollen 300 s hat. Schlägt der Start
- * fehl, läuft der Job direkt hier. Danach: montags der Wochenbrief per Mail,
+ * fehl, läuft der Job direkt hier. Danach: Schattenmessung Tracking 2.0
+ * (lib/halo/tracking-shadow.ts), montags der Wochenbrief per Mail,
  * dann Google-Messung je Person, wöchentlich.
  */
 
@@ -14,6 +15,7 @@ import { activeJobId, enqueueJob, executeJob } from "@/lib/halo/jobs"
 import { isGoogleConfigured, personsDueForGoogle, runGoogleMeasurement } from "@/lib/halo/google"
 import { isBriefDay } from "@/lib/halo/brief"
 import { runWeeklyBriefs } from "@/lib/halo/brief-run"
+import { currentShadowConfig, dueShadowTopics } from "@/lib/halo/tracking-shadow"
 
 export const maxDuration = 300
 
@@ -70,6 +72,8 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  const shadow = await dispatchShadowTracking(service, origin)
+
   // Wochenbrief montags; dienstags holt nach, was am Montag nicht ins Zeitbudget passte
   // (brief_sends verhindert doppelte Mails). ?brief=1 erzwingt ihn, z. B. zum Testen auf Staging.
   const now = new Date()
@@ -80,7 +84,34 @@ export async function GET(request: NextRequest) {
   if (brief?.configured && brief.failed.length) console.error("[cron] brief failed:", JSON.stringify(brief.failed))
 
   const google = await runDueGoogle(service, startedAt)
-  return NextResponse.json({ total: topics?.length ?? 0, dispatched, skipped, errors, brief, google })
+  return NextResponse.json({ total: topics?.length ?? 0, dispatched, skipped, errors, shadow, brief, google })
+}
+
+/**
+ * Halo Tracking 2.0 im Schattenbetrieb (nur mit HALO_TRACKING_V2_SHADOW=1): je fälligem
+ * Thema eine eigene Funktionsinstanz. Schlägt der Start fehl, kommt das Thema am nächsten
+ * Tag wieder dran – hier inline zu messen sprengt das Zeitbudget.
+ */
+async function dispatchShadowTracking(service: ReturnType<typeof createHaloServiceClient>, origin: string) {
+  const config = currentShadowConfig()
+  if (!config.enabled) return { enabled: false }
+  const due = await dueShadowTopics(service, config)
+  let started = 0
+  for (const topicId of due) {
+    try {
+      const res = await fetch(`${origin}/api/internal/run-tracking`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.CRON_SECRET}` },
+        body: JSON.stringify({ topicId }),
+        signal: AbortSignal.timeout(20_000),
+      })
+      if (res.status === 202) started++
+      else console.error(`[cron] run-tracking returned ${res.status} for ${topicId}`)
+    } catch (e) {
+      console.error(`[cron] run-tracking dispatch failed for ${topicId}:`, e)
+    }
+  }
+  return { enabled: true, due: due.length, started }
 }
 
 /** Zeitbudget für den Wochenbrief (ab Start des Laufs). */

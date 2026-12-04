@@ -94,6 +94,9 @@ export type PersonRow = {
   company: string | null
   market: MarketId
   website_url: string | null
+  /** Eigene Quellen für Citations (Tracking 2.0, Migration 20261204120000_tracking_v2.sql). */
+  linkedin_url: string | null
+  own_source_urls: string[]
   public_slug: string | null
   public_profile_enabled: boolean
   created_at: string
@@ -305,6 +308,91 @@ export type ServiceRequestRow = {
   created_at: string
 }
 
+/** Tracking 2.0 (supabase/migrations/20261204120000_tracking_v2.sql). */
+export type PromptIntent = "recommendation" | "comparison" | "expert" | "decision" | "about"
+export type TrackingTierType = "check" | "plus"
+
+export type PromptRow = {
+  id: string
+  person_id: string
+  topic_id: string
+  text: string
+  branded: boolean
+  intent: PromptIntent | null
+  rank: number
+  language: string
+  origin: "suggested" | "custom"
+  /** false = Vorschlag zum Tauschen (Halo Plus), wird nicht gemessen. */
+  selected: boolean
+  archived_at: string | null
+  created_at: string
+}
+
+export type TrackingMeasurementRow = {
+  id: string
+  person_id: string
+  topic_id: string
+  legacy_measurement_id: string | null
+  trigger: TriggerType
+  tier: TrackingTierType
+  mentions_score: number | null
+  citations_score: number | null
+  sentiment_score: number | null
+  ai_score: number | null
+  google_score: number | null
+  halo_score: number | null
+  answers_total: number
+  answers_ok: number
+  cost_usd: number
+  extras: Json | null
+  created_at: string
+}
+
+export type TrackingAnswerRow = {
+  id: string
+  tracking_measurement_id: string
+  person_id: string
+  prompt_id: string | null
+  prompt: string
+  branded: boolean
+  provider: string
+  model: string
+  response: string | null
+  error: string | null
+  mentioned: boolean
+  position: number | null
+  company_mentioned: boolean | null
+  competitors_mentioned: string[]
+  cited_sources: Json
+  consulted_sources: Json
+  own_cited: boolean
+  sentiment: SentimentType | null
+  sentiment_reason: string | null
+  sentiment_by: "model" | "wordlist" | null
+  searches: number | null
+  input_tokens: number | null
+  output_tokens: number | null
+  cost_usd: number | null
+  latency_ms: number | null
+  created_at: string
+}
+
+export type ModelCallPurpose = "measure" | "sentiment" | "prompt_suggest"
+
+export type ModelCallRow = {
+  id: string
+  person_id: string | null
+  purpose: ModelCallPurpose
+  provider: string
+  model: string
+  input_tokens: number | null
+  output_tokens: number | null
+  searches: number | null
+  cost_usd: number | null
+  ok: boolean
+  created_at: string
+}
+
 export type HaloDatabase = {
   public: {
     Tables: {
@@ -331,7 +419,7 @@ export type HaloDatabase = {
         PersonRow,
         WithOptional<
           PersonRow,
-          "id" | "context" | "company" | "market" | "website_url" | "public_slug" | "public_profile_enabled" | "created_at" | "updated_at"
+          "id" | "context" | "company" | "market" | "website_url" | "linkedin_url" | "own_source_urls" | "public_slug" | "public_profile_enabled" | "created_at" | "updated_at"
         >
       >
       topics: Table<
@@ -422,6 +510,28 @@ export type HaloDatabase = {
       service_requests: Table<
         ServiceRequestRow,
         WithOptional<ServiceRequestRow, "id" | "person_id" | "user_id" | "message" | "phone" | "snapshot" | "status" | "created_at">
+      >
+      prompts: Table<PromptRow, WithOptional<PromptRow, "id" | "branded" | "intent" | "language" | "origin" | "selected" | "archived_at" | "created_at">>
+      tracking_measurements: Table<
+        TrackingMeasurementRow,
+        WithOptional<
+          TrackingMeasurementRow,
+          | "id" | "legacy_measurement_id" | "mentions_score" | "citations_score" | "sentiment_score" | "ai_score"
+          | "google_score" | "halo_score" | "answers_total" | "answers_ok" | "cost_usd" | "extras" | "created_at"
+        >
+      >
+      tracking_answers: Table<
+        TrackingAnswerRow,
+        WithOptional<
+          TrackingAnswerRow,
+          | "id" | "prompt_id" | "branded" | "response" | "error" | "mentioned" | "position" | "company_mentioned"
+          | "competitors_mentioned" | "cited_sources" | "consulted_sources" | "own_cited" | "sentiment" | "sentiment_reason"
+          | "sentiment_by" | "searches" | "input_tokens" | "output_tokens" | "cost_usd" | "latency_ms" | "created_at"
+        >
+      >
+      model_calls: Table<
+        ModelCallRow,
+        WithOptional<ModelCallRow, "id" | "person_id" | "input_tokens" | "output_tokens" | "searches" | "cost_usd" | "ok" | "created_at">
       >
     }
     Views: { [_ in never]: never }
