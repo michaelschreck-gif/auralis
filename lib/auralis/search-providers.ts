@@ -27,6 +27,7 @@ import {
   type SourceRef,
 } from "./search-answers"
 import { searchCostUsd } from "./search-pricing"
+import { SEARCH_SETTINGS } from "../halo/tracking-config"
 
 export type SearchProviderId = "chatgpt" | "gemini" | "perplexity" | "claude"
 
@@ -99,7 +100,7 @@ async function readJson(res: Response, label: string): Promise<unknown> {
 export const chatgptSearchProvider: SearchProvider = {
   id: "chatgpt",
   label: "ChatGPT",
-  model: "gpt-6-luna",
+  model: SEARCH_SETTINGS.chatgpt.model,
   isConfigured: () => !!process.env.OPENAI_API_KEY,
   ask(prompt, options) {
     const model = options.model ?? this.model
@@ -164,7 +165,7 @@ async function resolveGroundingLinks(answer: ParsedAnswer): Promise<ParsedAnswer
 export const geminiSearchProvider: SearchProvider = {
   id: "gemini",
   label: "Gemini",
-  model: "gemini-3.5-flash-lite",
+  model: SEARCH_SETTINGS.gemini.model,
   isConfigured: () => !!process.env.GOOGLE_AI_API_KEY,
   ask(prompt, options) {
     const model = options.model ?? this.model
@@ -178,7 +179,7 @@ export const geminiSearchProvider: SearchProvider = {
           headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
           signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
           body: JSON.stringify({
-            systemInstruction: { parts: [{ text: options.system }] },
+            systemInstruction: { parts: [{ text: `${options.system} ${SEARCH_SETTINGS.gemini.extraInstruction}` }] },
             contents: [{ role: "user", parts: [{ text: prompt }] }],
             tools: [{ google_search: {} }],
             generationConfig: {
@@ -236,7 +237,7 @@ export async function callPerplexityAgent(
 export const perplexitySearchProvider: SearchProvider = {
   id: "perplexity",
   label: "Perplexity",
-  model: "perplexity/sonar",
+  model: SEARCH_SETTINGS.perplexity.model,
   isConfigured: () => !!process.env.PERPLEXITY_API_KEY,
   ask(prompt, options) {
     const model = options.model ?? this.model
@@ -250,15 +251,15 @@ export const perplexitySearchProvider: SearchProvider = {
 
 // ─── Claude (Messages API, Websuche) ────────────────────────────────────────
 
-/** Höchstzahl Suchen je Antwort: jede kostet 0,01 $, Verbraucher-Claude sucht meist 1–2 Mal. */
-const CLAUDE_MAX_SEARCHES = 2
+/** Höchstzahl Suchen je Antwort: jede kostet 0,01 $ (Vorgabe in lib/halo/tracking-config.ts). */
+const CLAUDE_MAX_SEARCHES = SEARCH_SETTINGS.claude.maxSearches
 /** Wie oft eine pausierte Antwort (stop_reason pause_turn) fortgesetzt wird. */
 const CLAUDE_MAX_CONTINUATIONS = 2
 
 export const claudeSearchProvider: SearchProvider = {
   id: "claude",
   label: "Claude",
-  model: "claude-haiku-5-5",
+  model: SEARCH_SETTINGS.claude.model,
   isConfigured: () => !!process.env.ANTHROPIC_API_KEY,
   ask(prompt, options) {
     const model = options.model ?? this.model

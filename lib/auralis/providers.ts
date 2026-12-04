@@ -23,6 +23,7 @@ import type { ThinkingConfigParam } from "@anthropic-ai/sdk/resources/messages"
 import type { PlanType } from "@/lib/supabase/halo.types"
 import { fetchWithRetry } from "./http-retry"
 import { callPerplexityAgent } from "./search-providers"
+import { SEARCH_SETTINGS } from "../halo/tracking-config"
 
 
 export type ProviderId = "claude-sonnet" | "gpt-4o" | "perplexity-sonar" | "gemini-flash"
@@ -158,7 +159,7 @@ export const openaiProvider: LLMProvider = {
  * ist seit 27.09.2026 abgekündigt). Der Aufruf liegt in search-providers.ts;
  * hier zählt nur der Antworttext, die Quellen nutzt Halo Tracking 2.0.
  */
-export const PERPLEXITY_MODEL = "perplexity/sonar"
+export const PERPLEXITY_MODEL = SEARCH_SETTINGS.perplexity.model
 
 export const perplexityProvider: LLMProvider = {
   id: "perplexity-sonar",

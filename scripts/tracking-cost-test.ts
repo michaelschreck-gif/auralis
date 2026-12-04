@@ -178,8 +178,8 @@ const ALL_VARIANTS: Variant[] = [
   { key: "claude", label: "Claude, max. 2 Suchen", provider: claudeSearchProvider, model: modelFor(claudeSearchProvider), opts: { maxSearches: 2 }, subset: false, roughUsd: 0.02 },
   { key: "perplexity-fast", label: "Perplexity Fast Search", provider: perplexitySearchProvider, model: modelFor(perplexitySearchProvider), opts: { searchType: "fast" }, subset: true, roughUsd: 0.004 },
   { key: "claude-1", label: "Claude, max. 1 Suche", provider: claudeSearchProvider, model: modelFor(claudeSearchProvider), opts: { maxSearches: 1 }, subset: true, roughUsd: 0.012 },
-  // Gemini hat keinen Parameter für die Zahl der Suchanfragen: einmal per Anweisung begrenzt, einmal mit dem größeren Modell.
-  { key: "gemini-1q", label: "Gemini, Anweisung 1 Suche", provider: geminiSearchProvider, model: modelFor(geminiSearchProvider), opts: { system: `${SYSTEM} Use at most one web search query.` }, subset: true, roughUsd: 0.02 },
+  // Die Anweisung „höchstens eine Suchanfrage“ hängt der Gemini-Provider seit 04.12.2026 immer an
+  // (lib/halo/tracking-config.ts); der Lauf vom 04.12. war noch ohne sie.
   { key: "gemini-38", label: "Gemini 3.8 Flash", provider: geminiSearchProvider, model: "gemini-3.8-flash", opts: {}, subset: true, roughUsd: 0.03 },
 ]
 
