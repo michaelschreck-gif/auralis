@@ -19,6 +19,7 @@ test("modelLabel: lesbare Namen", () => {
   assert.equal(modelLabel("claude-sonnet-5-5"), "Claude")
   assert.equal(modelLabel("gpt-4o"), "ChatGPT")
   assert.equal(modelLabel("sonar"), "Perplexity")
+  assert.equal(modelLabel("perplexity/sonar"), "Perplexity")
   assert.equal(modelLabel("gemini-2.5-flash"), "Gemini")
 })
 
