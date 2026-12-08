@@ -29,6 +29,7 @@ export async function dueShadowTopics(db: HaloClient, config: ShadowConfig, now 
     .eq("is_active", true)
     .eq("paused_by_plan", false)
     .order("created_at", { ascending: true })
+  if (error) console.error("[halo/tracking] due topics failed:", error.message)
   if (error || !topics?.length) return []
 
   const personIds = [...new Set(topics.map(t => t.person_id))]
