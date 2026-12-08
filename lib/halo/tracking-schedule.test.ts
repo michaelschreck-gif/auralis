@@ -1,0 +1,35 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { berlinMonthStart, isRegularDue, manualAvailable, nextRegularAt, shadowAllowsAccount, shadowConfig } from "./tracking-schedule.ts"
+
+test("Schattenbetrieb: aus ohne Variable, Kontenliste und Tageslimit", () => {
+  assert.equal(shadowConfig({}).enabled, false)
+  const c = shadowConfig({ HALO_TRACKING_V2_SHADOW: "1", HALO_TRACKING_V2_SHADOW_ACCOUNTS: " a, b ,", HALO_TRACKING_V2_SHADOW_MAX_PER_DAY: "5" })
+  assert.deepEqual(c, { enabled: true, accountIds: ["a", "b"], maxPerDay: 5 })
+  assert.ok(shadowAllowsAccount(c, "a"))
+  assert.ok(!shadowAllowsAccount(c, "z"))
+  assert.ok(shadowAllowsAccount(shadowConfig({ HALO_TRACKING_V2_SHADOW: "1" }), "z"))
+  assert.equal(shadowConfig({ HALO_TRACKING_V2_SHADOW: "1", HALO_TRACKING_V2_SHADOW_MAX_PER_DAY: "x" }).maxPerDay, 20)
+})
+
+test("Reguläre Messung: fällig ohne Vorgänger und nach dem Intervall", () => {
+  const now = new Date("2026-12-04T06:00:00Z")
+  assert.ok(isRegularDue(null, 28, now))
+  assert.ok(!isRegularDue("2026-11-20T06:00:00Z", 28, now))
+  assert.ok(isRegularDue("2026-11-06T06:00:00Z", 28, now))
+  assert.equal(nextRegularAt("2026-11-20T06:00:00Z", 28)!.toISOString(), "2026-12-18T06:00:00.000Z")
+  assert.equal(nextRegularAt(null, 28), null)
+})
+
+test("Nachmessung: eine je Monat", () => {
+  assert.ok(manualAvailable(1, 0))
+  assert.ok(!manualAvailable(1, 1))
+  assert.ok(!manualAvailable(0, 0))
+})
+
+test("Monatsanfang in Berlin, Winter- und Sommerzeit", () => {
+  assert.equal(berlinMonthStart(new Date("2026-12-04T10:00:00Z")), "2026-11-30T23:00:00.000Z")
+  assert.equal(berlinMonthStart(new Date("2026-07-15T10:00:00Z")), "2026-06-30T22:00:00.000Z")
+  // 31.12. 23:30 UTC ist in Berlin schon Januar.
+  assert.equal(berlinMonthStart(new Date("2026-12-31T23:30:00Z")), "2026-12-31T23:00:00.000Z")
+})
