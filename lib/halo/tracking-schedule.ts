@@ -53,3 +53,25 @@ export function berlinMonthStart(now = new Date()): string {
   const offsetH = Number(new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Berlin", hour: "numeric", hourCycle: "h23" }).format(guess))
   return new Date(guess.getTime() - offsetH * 60 * 60 * 1000).toISOString()
 }
+
+/**
+ * Oberfläche der neuen Messung (Etappe 2) per Umgebungsvariable:
+ *   HALO_TRACKING_V2=1                  an
+ *   HALO_TRACKING_V2_ACCOUNTS=id1,id2   nur diese Konten (leer = alle)
+ * Aus: Nutzer sehen nur die bisherige Messung, die neuen Seiten antworten mit 404.
+ */
+export type UiConfig = { enabled: boolean; accountIds: string[] | null }
+
+export function uiConfig(env: Record<string, string | undefined>): UiConfig {
+  const ids = (env.HALO_TRACKING_V2_ACCOUNTS ?? "").split(",").map(s => s.trim()).filter(Boolean)
+  return { enabled: env.HALO_TRACKING_V2 === "1", accountIds: ids.length ? ids : null }
+}
+
+export function uiAllowsAccount(config: UiConfig, accountId: string): boolean {
+  return config.enabled && (config.accountIds === null || config.accountIds.includes(accountId))
+}
+
+/** Zahl der Nachmessungen im Monat: eine Nachmessung legt je Thema eine Zeile an, gezählt werden Läufe (Tage). */
+export function manualRunsSince(createdAt: string[]): number {
+  return new Set(createdAt.map(c => c.slice(0, 10))).size
+}

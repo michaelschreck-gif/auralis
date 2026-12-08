@@ -23,11 +23,14 @@ export default function PersonSettings({
   topics,
   markets,
   maxTopics,
+  sources = null,
 }: {
   person: Person
   topics: Topic[]
   markets: Market[]
   maxTopics: number
+  /** Halo Tracking 2.0: eigene Quellen für Citations; null = Felder ausblenden. */
+  sources?: { linkedin_url: string | null; own_source_urls: string[] } | null
 }) {
   const [pending, start] = useTransition()
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
@@ -76,6 +79,27 @@ export default function PersonSettings({
             <span className="text-xs text-[var(--h-muted)] font-medium">Website (optional, für Google)</span>
             <input name="websiteUrl" type="url" defaultValue={person.website_url ?? ""} placeholder="https://…" className={inputCls} />
           </label>
+          {sources && (
+            <>
+              <label className="space-y-1.5">
+                <span className="text-xs text-[var(--h-muted)] font-medium">LinkedIn-Profil</span>
+                <input name="linkedinUrl" type="url" defaultValue={sources.linkedin_url ?? ""} placeholder="https://www.linkedin.com/in/…" className={inputCls} />
+              </label>
+              <label className="space-y-1.5 sm:col-span-2">
+                <span className="text-xs text-[var(--h-muted)] font-medium">Weitere eigene Quellen (eine Adresse je Zeile)</span>
+                <textarea
+                  name="ownSourceUrls"
+                  rows={3}
+                  defaultValue={sources.own_source_urls.join("\n")}
+                  placeholder={"https://www.firma.de\nhttps://www.xing.com/profile/…"}
+                  className={inputCls}
+                />
+                <span className="block text-[11px] text-[var(--h-dim)]">
+                  Firmen-Website, Xing, Autorenseiten, Podcast … Halo prüft, ob die KI diese Seiten als Quelle zitiert (Citations). Höchstens 20.
+                </span>
+              </label>
+            </>
+          )}
           <div className="sm:col-span-2">
             <button type="submit" disabled={pending} className={primaryBtn}>Speichern</button>
           </div>

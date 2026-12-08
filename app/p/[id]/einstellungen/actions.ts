@@ -12,6 +12,9 @@ export type ActionResult = { ok: true } | { ok: false; error: string }
 
 const MARKETS: MarketId[] = ["dach", "us", "uk", "eu", "ca", "au", "global"]
 const FREQUENCIES: FrequencyType[] = ["daily", "weekly", "monthly"]
+const URL_RE = /^https?:\/\/[^\s]+\.[^\s]+$/i
+const MAX_SOURCE_URL = 300
+const MAX_OWN_SOURCES = 20
 const FREQUENCY_LABEL: Record<FrequencyType, string> = { daily: "täglich", weekly: "wöchentlich", monthly: "monatlich" }
 
 function topicLimitError(limits: { label: string; topicsPerPerson: number }): string {
@@ -44,6 +47,22 @@ export async function updatePerson(personId: string, form: FormData): Promise<Ac
     return { ok: false, error: "Die Website muss mit http:// oder https:// beginnen." }
   }
 
+  // Eigene Quellen (Halo Tracking 2.0): nur, wenn das Formular die Felder zeigt.
+  const sources: { linkedin_url?: string | null; own_source_urls?: string[] } = {}
+  if (form.has("linkedinUrl")) {
+    const linkedin = clean(form.get("linkedinUrl"), MAX_SOURCE_URL)
+    if (linkedin && !URL_RE.test(linkedin)) return { ok: false, error: "Das LinkedIn-Profil muss mit http:// oder https:// beginnen." }
+    sources.linkedin_url = linkedin || null
+  }
+  if (form.has("ownSourceUrls")) {
+    const raw = form.get("ownSourceUrls")
+    const urls = [...new Set((typeof raw === "string" ? raw : "").split(/[\n,]+/).map(u => u.trim()).filter(Boolean))]
+    if (urls.length > MAX_OWN_SOURCES) return { ok: false, error: `Höchstens ${MAX_OWN_SOURCES} eigene Quellen.` }
+    const bad = urls.find(u => !URL_RE.test(u) || u.length > MAX_SOURCE_URL)
+    if (bad) return { ok: false, error: `Keine gültige Adresse: ${bad.slice(0, 60)} (mit http:// oder https://).` }
+    sources.own_source_urls = urls
+  }
+
   const { error } = await (await db())
     .from("persons")
     .update({
@@ -53,6 +72,7 @@ export async function updatePerson(personId: string, form: FormData): Promise<Ac
       company: clean(form.get("company"), 120) || null,
       market,
       website_url: website || null,
+      ...sources,
       updated_at: new Date().toISOString(),
     })
     .eq("id", personId)

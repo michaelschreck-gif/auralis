@@ -14,9 +14,13 @@ import { planOfPerson } from "@/lib/halo/plan-db"
 import { isGoogleConfigured } from "@/lib/halo/google"
 import { loadCompanyMentions, type CompanyView } from "@/lib/halo/company-db"
 import { percent } from "@/lib/halo/company"
+import { loadTrackingOverview, trackingUi, type TrackingOverview } from "@/lib/halo/tracking-load"
+import TrackingScore from "@/components/halo/TrackingScore"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Halo Score · Halo" }
+// Nachmessung (Halo Tracking 2.0) läuft per after() – bis zu 300 s.
+export const maxDuration = 300
 
 const PILLAR_INFO: Record<PillarKey, { text: string; href: string; missing: string }> = {
   ai: {
@@ -129,6 +133,10 @@ export default async function HaloScorePage({ params }: { params: Promise<{ id: 
     planOfPerson(db, id),
     loadCompanyMentions(db, id),
   ])
+  // Halo Tracking 2.0 (HALO_TRACKING_V2): neue Score-Ansicht, sobald es eine Messung nach neuer Methode gibt.
+  const ui = await trackingUi(db, id)
+  const tracking: TrackingOverview | null = ui.enabled ? await loadTrackingOverview(db, id, ui.plan) : null
+  const showTracking = ui.enabled && tracking !== null && tracking.scores.halo !== null
   // Kostenloser Check: nur Score, drei Säulen, nächste Schritte und Umsetzung durch entrenous.
   const simple = plan === "free"
   const { halo, history, trend, topics, openActions } = overview
@@ -154,7 +162,8 @@ export default async function HaloScorePage({ params }: { params: Promise<{ id: 
         </div>
       </div>
 
-      {halo.score === null ? (
+      {showTracking && <TrackingScore personId={id} overview={tracking!} plan={ui.plan} />}
+      {!showTracking && halo.score === null ? (
         <section className={`${card} mt-8 p-8 text-center`}>
           <h2 className="font-[family-name:var(--font-display)] text-xl text-[var(--h-text)]">Noch keine Messung</h2>
           <p className="text-sm text-[var(--h-muted)] mt-2">
@@ -163,6 +172,8 @@ export default async function HaloScorePage({ params }: { params: Promise<{ id: 
         </section>
       ) : (
         <>
+          {!showTracking && halo.score !== null && (
+          <>
           {/* Score und Verlauf */}
           <section className={`${card} mt-8 p-6 md:p-10 grid md:grid-cols-[auto_1fr] gap-8 md:gap-12 items-center overflow-hidden`}>
             <div className="flex flex-col items-center">
@@ -221,6 +232,8 @@ export default async function HaloScorePage({ params }: { params: Promise<{ id: 
               )
             })}
           </section>
+          </>
+          )}
 
           <CompanyCard view={companyView} personId={id} />
 

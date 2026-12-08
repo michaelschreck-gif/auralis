@@ -3,6 +3,7 @@ import { createHaloServerClient } from "@/lib/supabase/halo"
 import { loadPersonContext } from "@/lib/halo/load"
 import { personDisplayName } from "@/lib/halo/measure"
 import { planOfAccount } from "@/lib/halo/plan-db"
+import { trackingUiEnabledFor } from "@/lib/halo/tracking-load"
 import PersonShell from "@/components/halo/PersonShell"
 
 export const dynamic = "force-dynamic"
@@ -31,6 +32,7 @@ export default async function PersonLayout({
       teamPersons={ctx.teamPersons}
       isOwner={ctx.role === "owner"}
       simple={plan === "free"}
+      tracking={trackingUiEnabledFor(ctx.account.id)}
     >
       {children}
     </PersonShell>

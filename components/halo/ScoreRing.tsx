@@ -2,7 +2,10 @@ import { CountUp } from "./motion"
 
 type Pillar = { key: string; label: string; weight: number; value: number | null; measured: boolean }
 
-const PILLAR_COLOR: Record<string, string> = { ai: "#FA5935", google: "#8CAAAB", perception: "#EAE2D5" }
+// mentions/citations/sentiment: Halo Tracking 2.0 (components/halo/TrackingScore.tsx).
+const PILLAR_COLOR: Record<string, string> = {
+  ai: "#FA5935", google: "#8CAAAB", perception: "#EAE2D5", mentions: "#FA5935", citations: "#F7B49B", sentiment: "#EAE2D5",
+}
 
 const r2 = (n: number) => Math.round(n * 100) / 100
 

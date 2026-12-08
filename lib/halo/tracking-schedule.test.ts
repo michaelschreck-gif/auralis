@@ -1,6 +1,8 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { berlinMonthStart, isRegularDue, manualAvailable, nextRegularAt, shadowAllowsAccount, shadowConfig } from "./tracking-schedule.ts"
+import {
+  berlinMonthStart, isRegularDue, manualAvailable, manualRunsSince, nextRegularAt, shadowAllowsAccount, shadowConfig, uiAllowsAccount, uiConfig,
+} from "./tracking-schedule.ts"
 
 test("Schattenbetrieb: aus ohne Variable, Kontenliste und Tageslimit", () => {
   assert.equal(shadowConfig({}).enabled, false)
@@ -32,4 +34,18 @@ test("Monatsanfang in Berlin, Winter- und Sommerzeit", () => {
   assert.equal(berlinMonthStart(new Date("2026-07-15T10:00:00Z")), "2026-06-30T22:00:00.000Z")
   // 31.12. 23:30 UTC ist in Berlin schon Januar.
   assert.equal(berlinMonthStart(new Date("2026-12-31T23:30:00Z")), "2026-12-31T23:00:00.000Z")
+})
+
+test("Oberfläche: aus ohne Variable, sonst für alle oder die genannten Konten", () => {
+  assert.ok(!uiAllowsAccount(uiConfig({}), "a"))
+  assert.ok(uiAllowsAccount(uiConfig({ HALO_TRACKING_V2: "1" }), "a"))
+  const c = uiConfig({ HALO_TRACKING_V2: "1", HALO_TRACKING_V2_ACCOUNTS: "a,b" })
+  assert.ok(uiAllowsAccount(c, "b"))
+  assert.ok(!uiAllowsAccount(c, "z"))
+})
+
+test("Nachmessungen: Zeilen eines Laufs (ein Tag) zählen einmal", () => {
+  assert.equal(manualRunsSince([]), 0)
+  assert.equal(manualRunsSince(["2026-12-03T10:00:00Z", "2026-12-03T10:01:00Z", "2026-12-03T10:02:00Z"]), 1)
+  assert.equal(manualRunsSince(["2026-12-03T10:00:00Z", "2026-12-10T10:00:00Z"]), 2)
 })
