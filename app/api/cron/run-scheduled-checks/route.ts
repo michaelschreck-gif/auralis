@@ -16,6 +16,7 @@ import { isGoogleConfigured, personsDueForGoogle, runGoogleMeasurement } from "@
 import { isBriefDay } from "@/lib/halo/brief"
 import { runWeeklyBriefs } from "@/lib/halo/brief-run"
 import { currentShadowConfig, dueShadowTopics } from "@/lib/halo/tracking-shadow"
+import { internalTarget, type InternalTarget } from "@/lib/halo/internal-dispatch"
 
 export const maxDuration = 300
 
@@ -33,6 +34,8 @@ export async function GET(request: NextRequest) {
   }
 
   const origin = request.nextUrl.origin
+  // Interne Aufrufe nicht an die geschützte Deployment-URL (lib/halo/internal-dispatch.ts).
+  const target = internalTarget(origin, process.env)
   let dispatched = 0
   let skipped = 0
   const errors: { topicId: string; error: string }[] = []
@@ -52,9 +55,9 @@ export async function GET(request: NextRequest) {
 
       let started = false
       try {
-        const res = await fetch(`${origin}/api/internal/run-job`, {
+        const res = await fetch(`${target.origin}/api/internal/run-job`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.CRON_SECRET}` },
+          headers: target.headers,
           body: JSON.stringify({ jobId }),
           signal: AbortSignal.timeout(20_000),
         })
@@ -72,7 +75,8 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const shadow = await dispatchShadowTracking(service, origin)
+  const shadow = await dispatchShadowTracking(service, target)
+  console.log("[halo/tracking] shadow dispatch:", JSON.stringify(shadow))
 
   // Wochenbrief montags; dienstags holt nach, was am Montag nicht ins Zeitbudget passte
   // (brief_sends verhindert doppelte Mails). ?brief=1 erzwingt ihn, z. B. zum Testen auf Staging.
@@ -92,16 +96,16 @@ export async function GET(request: NextRequest) {
  * Thema eine eigene Funktionsinstanz. Schlägt der Start fehl, kommt das Thema am nächsten
  * Tag wieder dran – hier inline zu messen sprengt das Zeitbudget.
  */
-async function dispatchShadowTracking(service: ReturnType<typeof createHaloServiceClient>, origin: string) {
+async function dispatchShadowTracking(service: ReturnType<typeof createHaloServiceClient>, target: InternalTarget) {
   const config = currentShadowConfig()
   if (!config.enabled) return { enabled: false }
   const due = await dueShadowTopics(service, config)
   let started = 0
   for (const topicId of due) {
     try {
-      const res = await fetch(`${origin}/api/internal/run-tracking`, {
+      const res = await fetch(`${target.origin}/api/internal/run-tracking`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.CRON_SECRET}` },
+        headers: target.headers,
         body: JSON.stringify({ topicId }),
         signal: AbortSignal.timeout(20_000),
       })
