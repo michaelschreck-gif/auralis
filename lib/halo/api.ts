@@ -81,10 +81,12 @@ export async function personOf(ctx: ApiContext, personId: string): Promise<{ ok:
   return { ok: true, person }
 }
 
-/** Person in der API-Darstellung. */
+/** Person oder Marke in der API-Darstellung (Marken: first_name/last_name leer, Name in brand_name). */
 export function personJson(p: PersonRow) {
   return {
     id: p.id,
+    kind: p.kind,
+    brand_name: p.brand_name,
     first_name: p.first_name,
     last_name: p.last_name,
     context: p.context,

@@ -10,12 +10,13 @@
  */
 
 import type { HaloClient } from "../supabase/halo"
+import type { SubjectKind } from "../supabase/halo.types"
 import { buildBrief, isoWeek, scoreAt, type Brief, type BriefPerson } from "./brief"
 import { subjectFor, YOU } from "./changes"
 import { loadPersonChanges } from "./changes-db"
 import { loadPersonOverview } from "./load"
 import { isMailConfigured, sendMail, unsubscribeToken } from "./mail"
-import { personDisplayName } from "./measure"
+import { subjectDisplayName } from "./subject-names"
 import { isMonthlyBriefDay } from "./plans"
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
@@ -45,14 +46,14 @@ export async function composeBrief(db: HaloClient, userId: string, links: BriefL
   const ownerAccounts = memberships.filter(m => m.role === "owner").map(m => m.account_id)
   const [{ data: owned }, { data: accounts }] = await Promise.all([
     ownerAccounts.length
-      ? db.from("persons").select("id, first_name, last_name").in("account_id", ownerAccounts).order("created_at", { ascending: true })
-      : Promise.resolve({ data: [] as { id: string; first_name: string; last_name: string }[] }),
+      ? db.from("persons").select("id, first_name, last_name, kind, brand_name").in("account_id", ownerAccounts).order("created_at", { ascending: true })
+      : Promise.resolve({ data: [] as { id: string; first_name: string; last_name: string; kind: SubjectKind; brand_name: string | null }[] }),
     db.from("accounts").select("id, type").in("id", memberships.map(m => m.account_id)),
   ])
   const memberPersonIds = memberships.filter(m => m.role === "member" && m.person_id).map(m => m.person_id as string)
   const { data: memberPersons } = memberPersonIds.length
-    ? await db.from("persons").select("id, first_name, last_name").in("id", memberPersonIds)
-    : { data: [] as { id: string; first_name: string; last_name: string }[] }
+    ? await db.from("persons").select("id, first_name, last_name, kind, brand_name").in("id", memberPersonIds)
+    : { data: [] as { id: string; first_name: string; last_name: string; kind: SubjectKind; brand_name: string | null }[] }
 
   const seen = new Set<string>()
   const persons = [...(owned ?? []), ...(memberPersons ?? [])].filter(p => !seen.has(p.id) && seen.add(p.id))
@@ -63,13 +64,13 @@ export async function composeBrief(db: HaloClient, userId: string, links: BriefL
 
   const briefPersons: BriefPerson[] = await Promise.all(
     persons.map(async p => {
-      const who = self ? YOU : subjectFor(personDisplayName(p))
+      const who = self ? YOU : subjectFor(subjectDisplayName(p))
       const [overview, changes] = await Promise.all([loadPersonOverview(db, p.id), loadPersonChanges(db, p.id, since, who)])
       const before = scoreAt(overview.history, since)
       const score = overview.halo.score
       const action = overview.openActions[0]
       return {
-        name: personDisplayName(p),
+        name: subjectDisplayName(p),
         url: `${links.appOrigin}/p/${p.id}`,
         score,
         band: overview.halo.band?.label ?? null,

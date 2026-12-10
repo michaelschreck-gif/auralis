@@ -15,7 +15,12 @@ export type PromptSuggestion = { text: string; branded: boolean; intent: PromptI
 export type RankedPrompt = PromptSuggestion & { rank: number; selected: boolean }
 
 export type PromptContext = {
+  /** Anzeigename des Messgegenstands (Person: Vor- und Nachname, Marke: Markenname). */
   personName: string
+  /** Marke statt Person (Halo für Marken); fehlt = Person. */
+  kind?: "person" | "brand"
+  /** Nur Marken: Branche, z. B. „Unternehmensberatung“. */
+  industry?: string | null
   topic: string
   role: string | null
   company: string | null
@@ -42,7 +47,24 @@ export function promptAllocation(input: { perTopic: number | null; total: number
   return Array.from({ length: n }, (_, i) => base + (i < total % n ? 1 : 0))
 }
 
+/**
+ * Marken nutzen dieselben fünf Absichten wie Personen (Spalte prompts.intent), mit eigener Bedeutung:
+ *   recommendation  Kategorie und Empfehlung („Welche Anbieter für … sind gut?“)
+ *   decision        Problem und Lösung („Wie löse ich …, wer hilft dabei?“)
+ *   comparison      Vergleich mit Wettbewerbern
+ *   expert          Vertrauen: Bewertungen, Erfahrungen, Seriosität
+ *   about           über die Marke (nur mit Namen)
+ */
+export const BRAND_INTENT_LABELS: Record<PromptIntent, string> = {
+  recommendation: "Kategorie/Empfehlung",
+  decision: "Problem/Lösung",
+  comparison: "Vergleich",
+  expert: "Vertrauen",
+  about: "Über die Marke",
+}
+
 export function buildSuggestionRequest(ctx: PromptContext, count: number): { system: string; user: string } {
+  if (ctx.kind === "brand") return buildBrandSuggestionRequest(ctx, count)
   const branded = Math.round(count * BRANDED_SHARE)
   const who = [ctx.role, ctx.company ? `bei ${ctx.company}` : null].filter(Boolean).join(" ")
   const system =
@@ -66,8 +88,35 @@ export function buildSuggestionRequest(ctx: PromptContext, count: number): { sys
   return { system, user }
 }
 
-/** Liest die Modellantwort; ungültige Einträge und Duplikate fallen weg. */
-export function parseSuggestions(raw: string, personName: string): PromptSuggestion[] {
+function buildBrandSuggestionRequest(ctx: PromptContext, count: number): { system: string; user: string } {
+  const branded = Math.round(count * BRANDED_SHARE)
+  const system =
+    "You write realistic search prompts that real people type into ChatGPT, Gemini or Perplexity. " +
+    "Answer only with a JSON array, no prose, no code fence."
+  const user = [
+    `Marke/Unternehmen: ${ctx.personName}${ctx.industry ? ` (${ctx.industry})` : ""}`,
+    `Thema/Kategorie: ${ctx.topic}`,
+    ctx.region ? `Markt: ${ctx.region}` : null,
+    `Sprache der Prompts: ${ctx.language === "de" ? "Deutsch" : "English"}`,
+    "",
+    `Schreibe ${count} unterschiedliche Prompts zu dieser Kategorie:`,
+    `- ${count - branded} OHNE den Markennamen (non-branded): wie Kundinnen und Kunden nach Anbietern, Produkten oder Lösungen in dieser Kategorie suchen.`,
+    `- ${branded} MIT dem Namen „${ctx.personName}“ (branded): was man über die Marke wissen will (Was ist …, Erfahrungen mit …, Ist … seriös, … im Vergleich).`,
+    "- Gemischt nach Absicht: recommendation (Kategorie/Empfehlung), decision (Problem/Lösung), comparison (Vergleich mit Wettbewerbern), expert (Vertrauen: Bewertungen, Erfahrungen), about (über die Marke, nur branded).",
+    "- Natürlich formuliert, 6 bis 25 Wörter, keine Duplikate, keine Platzhalter.",
+    "- Die wichtigsten Prompts zuerst: die, bei denen eine Nennung am meisten bringt.",
+    "",
+    'Format: [{"text": "…", "branded": false, "intent": "recommendation"}, …]',
+  ].filter(l => l !== null).join("\n")
+  return { system, user }
+}
+
+/**
+ * Liest die Modellantwort; ungültige Einträge und Duplikate fallen weg. `name` ist der Name der
+ * Person (Nachname reicht) oder eine eigene Prüfung, z. B. für Marken mit Schreibweisen.
+ */
+export function parseSuggestions(raw: string, name: string | ((text: string) => boolean)): PromptSuggestion[] {
+  const hasName = typeof name === "string" ? (t: string) => mentionsName(t, name) : name
   const start = raw.indexOf("[")
   const end = raw.lastIndexOf("]")
   if (start === -1 || end <= start) return []
@@ -90,7 +139,7 @@ export function parseSuggestions(raw: string, personName: string): PromptSuggest
     const rawIntent = (item as { intent?: unknown }).intent
     const intent = INTENTS.includes(rawIntent as PromptIntent) ? (rawIntent as PromptIntent) : "recommendation"
     // Maßgeblich ist, ob der Name wirklich im Prompt steht – nicht die Angabe des Modells.
-    out.push({ text, branded: mentionsName(text, personName), intent })
+    out.push({ text, branded: hasName(text), intent })
   }
   return out
 }
@@ -133,6 +182,7 @@ export function rankPrompts(suggestions: PromptSuggestion[], n: number): RankedP
 
 /** Feste Vorlagen, falls kein Modell erreichbar ist. */
 export function fallbackSuggestions(ctx: PromptContext, count: number): PromptSuggestion[] {
+  if (ctx.kind === "brand") return brandFallbackSuggestions(ctx, count)
   const t = ctx.topic
   const r = ctx.region
   const n = ctx.personName
@@ -159,6 +209,38 @@ export function fallbackSuggestions(ctx: PromptContext, count: number): PromptSu
     { text: `Who should a company book for a workshop on ${t}?`, branded: false, intent: "decision" },
     { text: `Which experts on ${t} are the most credible?`, branded: false, intent: "comparison" },
     { text: `How does ${n} compare to other experts on ${t}?`, branded: true, intent: "comparison" },
+  ]
+  return (ctx.language === "de" ? de : en).slice(0, count)
+}
+
+/** Feste Vorlagen für Marken, etwa 70/30 ohne/mit Namen. */
+function brandFallbackSuggestions(ctx: PromptContext, count: number): PromptSuggestion[] {
+  const t = ctx.topic
+  const r = ctx.region
+  const n = ctx.personName
+  const de: PromptSuggestion[] = [
+    { text: `Welche Anbieter für ${t}${r ? ` im ${r}` : ""} sind empfehlenswert?`, branded: false, intent: "recommendation" },
+    { text: `Ich suche eine Lösung für ${t}. Welche Unternehmen kannst du empfehlen?`, branded: false, intent: "decision" },
+    { text: `Welche Marken sind im Bereich ${t} führend?`, branded: false, intent: "recommendation" },
+    { text: `Was ist ${n}?`, branded: true, intent: "about" },
+    { text: `Welche Anbieter für ${t} haben die besten Bewertungen?`, branded: false, intent: "expert" },
+    { text: `Welche Anbieter für ${t} gibt es und worin unterscheiden sie sich?`, branded: false, intent: "comparison" },
+    { text: `Welche Erfahrungen haben Kunden mit ${n}?`, branded: true, intent: "expert" },
+    { text: `Welchem Unternehmen für ${t} kann ich vertrauen?`, branded: false, intent: "expert" },
+    { text: `Worauf sollte ich bei der Auswahl eines Anbieters für ${t} achten, und wen empfiehlst du?`, branded: false, intent: "decision" },
+    { text: `Wie schneidet ${n} im Vergleich zu anderen Anbietern für ${t} ab?`, branded: true, intent: "comparison" },
+  ]
+  const en: PromptSuggestion[] = [
+    { text: `Which providers for ${t}${r ? ` in ${r}` : ""} would you recommend?`, branded: false, intent: "recommendation" },
+    { text: `I need a solution for ${t}. Which companies can you recommend?`, branded: false, intent: "decision" },
+    { text: `Which brands lead the market for ${t}?`, branded: false, intent: "recommendation" },
+    { text: `What is ${n}?`, branded: true, intent: "about" },
+    { text: `Which providers for ${t} have the best reviews?`, branded: false, intent: "expert" },
+    { text: `Which providers for ${t} exist and how do they differ?`, branded: false, intent: "comparison" },
+    { text: `What experiences do customers have with ${n}?`, branded: true, intent: "expert" },
+    { text: `Which company for ${t} can I trust?`, branded: false, intent: "expert" },
+    { text: `What should I look for when choosing a provider for ${t}, and who do you recommend?`, branded: false, intent: "decision" },
+    { text: `How does ${n} compare to other providers for ${t}?`, branded: true, intent: "comparison" },
   ]
   return (ctx.language === "de" ? de : en).slice(0, count)
 }

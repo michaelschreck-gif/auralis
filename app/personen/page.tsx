@@ -6,6 +6,7 @@ import { ownedTeamAccount } from "@/lib/halo/people"
 import ScoreRing from "@/components/halo/ScoreRing"
 import { AccessPanel, DeletePersonButton } from "@/components/halo/TeamControls"
 import { HaloDark, card, formatDate, primaryBtn } from "@/components/halo/ui"
+import { subjectDisplayName } from "@/lib/halo/subject-names"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Personen · Halo" }
@@ -19,7 +20,7 @@ export default async function PersonenPage() {
 
   const { data: persons } = await db
     .from("persons")
-    .select("id, first_name, last_name, context")
+    .select("id, first_name, last_name, kind, brand_name, context")
     .eq("account_id", team.id)
     .order("created_at", { ascending: true })
   if (!persons || persons.length === 0) redirect("/personen/neu")
@@ -69,7 +70,7 @@ export default async function PersonenPage() {
         <ul className="h-stage mt-10 grid md:grid-cols-2 gap-4">
           {persons.map((p, i) => {
             const o = overviews[i]
-            const name = `${p.first_name} ${p.last_name}`
+            const name = subjectDisplayName(p)
             const access = (members ?? [])
               .filter(m => m.person_id === p.id)
               .map(m => ({ userId: m.user_id, email: emailOf.get(m.user_id) ?? "–" }))

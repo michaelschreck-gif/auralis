@@ -12,7 +12,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "cost-test": "node --experimental-strip-types --env-file-if-exists=.env.local --import ./scripts/ts-loader.mjs scripts/tracking-cost-test.ts"
+    "cost-test": "node --experimental-strip-types --env-file-if-exists=.env.local --import ./scripts/ts-loader.mjs scripts/tracking-cost-test.ts",
+    "brand-test": "node --experimental-strip-types --env-file-if-exists=.env.local --import ./scripts/ts-loader.mjs scripts/brand-test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.96.0",

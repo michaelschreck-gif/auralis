@@ -1,5 +1,5 @@
 import { createHaloServerClient } from "@/lib/supabase/halo"
-import { personDisplayName } from "@/lib/halo/measure"
+import { subjectDisplayName } from "@/lib/halo/subject-names"
 import PersonaVoiceAgent from "@/components/PersonaVoiceAgent"
 import PersonaGenerateButton from "@/components/halo/PersonaGenerateButton"
 import { EmptyState, PageHeader, card, formatDate } from "@/components/halo/ui"
@@ -14,7 +14,7 @@ export default async function PersonaPage({ params }: { params: Promise<{ id: st
   const { id } = await params
   const db = await createHaloServerClient()
   const [{ data: person }, { data: snapshot }, { count }] = await Promise.all([
-    db.from("persons").select("first_name, last_name").eq("id", id).single(),
+    db.from("persons").select("first_name, last_name, kind, brand_name").eq("id", id).single(),
     db
       .from("persona_snapshots")
       .select("roles, summary, created_at")
@@ -24,7 +24,7 @@ export default async function PersonaPage({ params }: { params: Promise<{ id: st
       .maybeSingle(),
     db.from("measurements").select("id", { count: "exact", head: true }).eq("person_id", id),
   ])
-  const name = person ? personDisplayName(person) : ""
+  const name = person ? subjectDisplayName(person) : ""
   const roles = ((snapshot?.roles ?? []) as Role[]).filter(r => r && typeof r.label === "string")
 
   return (

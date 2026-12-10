@@ -191,7 +191,17 @@ export function isOwnSource(url: string, own: OwnSource[]): boolean {
   )
 }
 
-export type SourceKind = "wikipedia" | "reddit" | "youtube" | "linkedin" | "social" | "competitor" | "other"
+export type SourceKind = "wikipedia" | "reddit" | "youtube" | "linkedin" | "social" | "review" | "competitor" | "other"
+
+/**
+ * Bewertungsportale als eigene Quellengruppe (Halo für Marken; offener Punkt, Vorschlag bis zu
+ * Michaels Entscheidung). Liste hier pflegen.
+ */
+export const REVIEW_HOSTS = [
+  "trustpilot.com", "trustedshops.de", "trustedshops.com", "provenexpert.com", "kununu.com", "glassdoor.com",
+  "glassdoor.de", "yelp.com", "yelp.de", "g2.com", "capterra.com", "capterra.de", "omr.com", "ekomi.de",
+  "golocal.de", "jameda.de", "check24.de", "idealo.de", "tripadvisor.com", "tripadvisor.de",
+]
 
 const SOCIAL_HOSTS = ["xing.com", "x.com", "twitter.com", "instagram.com", "facebook.com", "tiktok.com", "threads.net", "medium.com"]
 
@@ -206,6 +216,7 @@ export function sourceKind(domain: string, competitorNames: string[] = []): Sour
   if (on("youtube.com") || d === "youtu.be") return "youtube"
   if (on("linkedin.com")) return "linkedin"
   if (SOCIAL_HOSTS.some(on)) return "social"
+  if (REVIEW_HOSTS.some(on)) return "review"
   const label = slug(d.split(".").slice(0, -1).join(""))
   if (label && competitorNames.some(n => { const s = slug(n); return s.length >= 4 && label.includes(s) })) return "competitor"
   return "other"

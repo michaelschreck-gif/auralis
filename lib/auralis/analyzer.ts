@@ -109,31 +109,41 @@ export function extractMentionSignal(
   queryId: string,
   weight: number,
   prompt: string,
-  queryType: string
+  queryType: string,
+  /**
+   * Eigene Namenssuche statt Vor-/Nachname, z. B. für Marken (Markenname, Schreibweisen,
+   * Domain; lib/halo/subject-names.ts): liefert den Index des ersten Treffers oder -1.
+   */
+  findName?: (response: string) => number,
 ): QueryResult {
   const lowerResponse = response.toLowerCase()
 
-  // Themen-Suffix vom Namen entfernen (Defense-in-Depth, falls der Aufrufer
-  // einen Schedule-Namen wie „Person — Thema" durchreicht).
-  const cleanName = sanitizeTargetName(personName)
-  const lowerName = cleanName.toLowerCase()
+  let matchIndex: number
+  if (findName) {
+    matchIndex = findName(response)
+  } else {
+    // Themen-Suffix vom Namen entfernen (Defense-in-Depth, falls der Aufrufer
+    // einen Schedule-Namen wie „Person — Thema" durchreicht).
+    const cleanName = sanitizeTargetName(personName)
+    const lowerName = cleanName.toLowerCase()
 
-  // Split name into parts for partial matching (first name, last name)
-  const nameParts = cleanName.split(/\s+/).filter(Boolean)
-  const lastName = (nameParts[nameParts.length - 1] ?? "").toLowerCase()
+    // Split name into parts for partial matching (first name, last name)
+    const nameParts = cleanName.split(/\s+/).filter(Boolean)
+    const lastName = (nameParts[nameParts.length - 1] ?? "").toLowerCase()
 
-  // Vollnamen als ganzes Wort suchen.
-  const fullNameIndex = lowerName ? findWholeWord(lowerResponse, lowerName) : -1
+    // Vollnamen als ganzes Wort suchen.
+    const fullNameIndex = lowerName ? findWholeWord(lowerResponse, lowerName) : -1
 
-  // Nachnamen-Fallback NUR wenn:
-  //  - es einen echten Vor+Nachnamen gibt (>= 2 Teile), und
-  //  - der Nachname distinktiv ist (>= 3 Zeichen).
-  // So kann ein generisches Themenwort („Branding") nie als Nachname zünden.
-  const lastNameEligible = nameParts.length >= 2 && lastName.length >= 3
-  const lastNameIndex = lastNameEligible ? findWholeWord(lowerResponse, lastName) : -1
+    // Nachnamen-Fallback NUR wenn:
+    //  - es einen echten Vor+Nachnamen gibt (>= 2 Teile), und
+    //  - der Nachname distinktiv ist (>= 3 Zeichen).
+    // So kann ein generisches Themenwort („Branding") nie als Nachname zünden.
+    const lastNameEligible = nameParts.length >= 2 && lastName.length >= 3
+    const lastNameIndex = lastNameEligible ? findWholeWord(lowerResponse, lastName) : -1
+    matchIndex = fullNameIndex !== -1 ? fullNameIndex : lastNameIndex
+  }
 
-  const mentioned = fullNameIndex !== -1 || lastNameIndex !== -1
-  const matchIndex = fullNameIndex !== -1 ? fullNameIndex : lastNameIndex
+  const mentioned = matchIndex !== -1
 
   const position = mentioned && matchIndex !== -1 ? listPosition(response, matchIndex) : null
 

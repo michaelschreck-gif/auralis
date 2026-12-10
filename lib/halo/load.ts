@@ -16,6 +16,7 @@ import {
   type TopicChange,
   type TopicMeasurement,
 } from "./score"
+import { subjectDisplayName } from "./subject-names"
 
 async function loadMeasurementPoints(db: HaloClient, personId: string): Promise<MeasurementPoint[]> {
   const { data } = await db
@@ -91,10 +92,10 @@ export async function loadPersonContext(db: HaloClient, personId: string, userId
   if (account.type === "team" && membership.role === "owner") {
     const { data } = await db
       .from("persons")
-      .select("id, first_name, last_name")
+      .select("id, first_name, last_name, kind, brand_name")
       .eq("account_id", account.id)
       .order("created_at", { ascending: true })
-    teamPersons = (data ?? []).map(p => ({ id: p.id, name: `${p.first_name} ${p.last_name}` }))
+    teamPersons = (data ?? []).map(p => ({ id: p.id, name: subjectDisplayName(p) }))
   }
 
   return { person, account, role: membership.role, teamPersons }

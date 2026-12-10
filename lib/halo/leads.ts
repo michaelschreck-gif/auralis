@@ -11,6 +11,7 @@
 import { createHaloServiceClient, type HaloClient } from "../supabase/halo"
 import { loadHaloScore } from "./load"
 import { isMailConfigured, sendMail } from "./mail"
+import { subjectDisplayName } from "./subject-names"
 
 export type Lead = {
   accountId: string
@@ -58,7 +59,7 @@ export async function loadLeads(service: HaloClient): Promise<Lead[]> {
   if (!accounts?.length) return []
   const ids = accounts.map(a => a.id)
   const [{ data: persons }, auth] = await Promise.all([
-    service.from("persons").select("id, account_id, first_name, last_name, context").in("account_id", ids),
+    service.from("persons").select("id, account_id, first_name, last_name, kind, brand_name, context").in("account_id", ids),
     authInfo(service),
   ])
   const personIds = (persons ?? []).map(p => p.id)
@@ -76,7 +77,7 @@ export async function loadLeads(service: HaloClient): Promise<Lead[]> {
         confirmed: info?.confirmed ?? false,
         consent: info?.consent ?? false,
         consentAt: info?.consentAt ?? null,
-        person: p ? `${p.first_name} ${p.last_name}`.trim() : null,
+        person: p ? subjectDisplayName(p) : null,
         context: p?.context ?? null,
         topics: p ? (topics ?? []).filter(t => t.person_id === p.id).map(t => t.name) : [],
         score: p ? (await loadHaloScore(service, p.id)).score : null,

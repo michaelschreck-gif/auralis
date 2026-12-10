@@ -100,3 +100,22 @@ test("Zusatzwerte: Share of Voice, Unternehmen, häufigste fremde Quellen", () =
   assert.deepEqual(x.topForeignSources[0], { domain: "spiegel.de", answers: 2, kind: "other" })
   assert.equal(x.topForeignSources[1].kind, "wikipedia")
 })
+
+test("Halo für Marken: Bewertungsportale als eigene Quellengruppe", () => {
+  assert.equal(sourceKind("de.trustpilot.com"), "review")
+  assert.equal(sourceKind("www.kununu.com"), "review")
+  assert.equal(sourceKind("provenexpert.com"), "review")
+  assert.equal(sourceKind("example.com"), "other")
+})
+
+test("Halo für Marken: Share of Voice gegen Wettbewerber nur auf Prompts ohne Namen", () => {
+  const base = { ok: true, companyMentioned: null, citedDomains: [] }
+  const x = topicExtras([
+    { ...base, branded: false, mentioned: true, competitorsMentioned: ["Naturstrom", "LichtBlick"] },
+    { ...base, branded: false, mentioned: false, competitorsMentioned: ["Naturstrom"] },
+    { ...base, branded: true, mentioned: true, competitorsMentioned: ["Naturstrom"] },
+  ], ["Naturstrom", "LichtBlick"])
+  // eigene Nennungen 1, Wettbewerber 3 → 25 %
+  assert.equal(x.shareOfVoice, 25)
+  assert.deepEqual(x.competitorMentions, { Naturstrom: 2, LichtBlick: 1 })
+})

@@ -2,7 +2,7 @@ import Link from "next/link"
 import { createHaloServerClient } from "@/lib/supabase/halo"
 import { loadPersonOverview } from "@/lib/halo/load"
 import { loadRecentChanges } from "@/lib/halo/changes-db"
-import { personDisplayName } from "@/lib/halo/measure"
+import { subjectDisplayName } from "@/lib/halo/subject-names"
 import type { PillarKey } from "@/lib/halo/score"
 import ScoreRing from "@/components/halo/ScoreRing"
 import ScoreHistoryChart from "@/components/halo/ScoreHistoryChart"
@@ -127,7 +127,7 @@ export default async function HaloScorePage({ params }: { params: Promise<{ id: 
   const { id } = await params
   const db = await createHaloServerClient()
   const [{ data: person }, overview, changes, plan, companyView] = await Promise.all([
-    db.from("persons").select("first_name, last_name, context").eq("id", id).single(),
+    db.from("persons").select("first_name, last_name, kind, brand_name, context").eq("id", id).single(),
     loadPersonOverview(db, id),
     loadRecentChanges(db, id, CHANGES_DAYS),
     planOfPerson(db, id),
@@ -148,7 +148,7 @@ export default async function HaloScorePage({ params }: { params: Promise<{ id: 
         <div>
           <span className="h-eyebrow text-xs font-semibold uppercase tracking-wider text-[#FA5935]">Halo Score</span>
           <h1 className="font-[family-name:var(--font-display)] text-3xl md:text-[2.6rem] text-[var(--h-text)] mt-2">
-            {person ? personDisplayName(person) : ""}
+            {person ? subjectDisplayName(person) : ""}
           </h1>
           {person?.context && <p className="text-sm text-[var(--h-muted)] mt-1">{person.context}</p>}
         </div>

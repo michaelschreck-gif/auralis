@@ -10,6 +10,7 @@
 
 import { createHaloServiceClient } from "@/lib/supabase/halo"
 import { loadHaloScore } from "@/lib/halo/load"
+import { subjectDisplayName } from "@/lib/halo/subject-names"
 
 export const dynamic = "force-dynamic"
 
@@ -82,7 +83,7 @@ export async function GET(
   const db = createHaloServiceClient()
   const { data: person } = await db
     .from("persons")
-    .select("id, first_name, last_name")
+    .select("id, first_name, last_name, kind, brand_name")
     .eq("public_slug", slug)
     .eq("public_profile_enabled", true)
     .maybeSingle()
@@ -98,7 +99,7 @@ export async function GET(
 
   const halo = await loadHaloScore(db, person.id)
   const svg = renderBadge({
-    name: `${person.first_name} ${person.last_name}`,
+    name: subjectDisplayName(person),
     score: halo.score,
     band: halo.band?.label ?? null,
   })

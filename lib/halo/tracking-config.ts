@@ -110,3 +110,6 @@ export const REGULAR_INTERVAL_DAYS = 28
 
 /** Halo Score: Gewichte der drei Kennzahlen (Summe 1). */
 export const SCORE_WEIGHTS = { mentions: 0.5, citations: 0.3, sentiment: 0.2 } as const
+
+/** Marken: höchstens so viele Themen je täglichem Cron-Lauf (Rest am Folgetag). */
+export const BRAND_MAX_PER_DAY = 20

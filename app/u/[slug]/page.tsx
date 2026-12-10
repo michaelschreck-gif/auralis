@@ -4,6 +4,7 @@ import type { Metadata } from "next"
 import { createHaloServiceClient } from "@/lib/supabase/halo"
 import { loadHaloScore } from "@/lib/halo/load"
 import ScoreRing from "@/components/halo/ScoreRing"
+import { subjectDisplayName } from "@/lib/halo/subject-names"
 
 // Öffentliche Profilseite: ohne Login. Zeigt nur Score, Einstufung und Säulen –
 // keine Antworten, Themen-Details oder Wettbewerber.
@@ -15,7 +16,7 @@ async function loadPublicPerson(slug: string) {
   const db = createHaloServiceClient()
   const { data: person } = await db
     .from("persons")
-    .select("id, first_name, last_name, context")
+    .select("id, first_name, last_name, kind, brand_name, context")
     .eq("public_slug", slug)
     .eq("public_profile_enabled", true)
     .maybeSingle()
@@ -26,7 +27,7 @@ async function loadPublicPerson(slug: string) {
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const data = await loadPublicPerson((await params).slug)
   if (!data) return { title: "Profil nicht gefunden · Halo" }
-  const name = `${data.person.first_name} ${data.person.last_name}`
+  const name = subjectDisplayName(data.person)
   const title = data.halo.score !== null ? `${name} · Halo Score ${data.halo.score}/100` : `${name} · Halo`
   const description = `Wie sichtbar ${name} in KI-Systemen wie ChatGPT, Claude und Gemini ist – gemessen von Halo.`
   return { title, description, openGraph: { title, description, type: "profile" }, twitter: { card: "summary", title, description } }
@@ -36,7 +37,7 @@ export default async function PublicProfilePage({ params }: { params: Promise<Pa
   const data = await loadPublicPerson((await params).slug)
   if (!data) notFound()
   const { person, halo } = data
-  const name = `${person.first_name} ${person.last_name}`
+  const name = subjectDisplayName(person)
 
   return (
     <main className="min-h-screen bg-[#FAF8F3] px-4 py-12">

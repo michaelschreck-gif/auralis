@@ -75,3 +75,32 @@ export function uiAllowsAccount(config: UiConfig, accountId: string): boolean {
 export function manualRunsSince(createdAt: string[]): number {
   return new Set(createdAt.map(c => c.slice(0, 10))).size
 }
+
+/**
+ * Halo für Marken: welche Themen der tägliche Cron nach neuer Methode misst.
+ *   Marken     immer (sie haben keine bisherige Messung), höchstens `brandMaxPerDay` je Lauf
+ *   Personen   nur im Schattenbetrieb für freigegebene Konten, höchstens `shadow.maxPerDay`
+ * Fällig ist ein Thema ohne reguläre Messung im Intervall (`measured`). Marken zuerst,
+ * innerhalb einer Art die ältesten Themen zuerst (Reihenfolge von `topics`).
+ */
+export function pickDueTrackingTopics(input: {
+  topics: { id: string; person_id: string }[]
+  subjects: Map<string, { accountId: string; kind: "person" | "brand" }>
+  measured: Set<string>
+  shadow: ShadowConfig
+  brandMaxPerDay: number
+}): { brands: string[]; persons: string[] } {
+  const open = input.topics.filter(t => !input.measured.has(t.id))
+  const brands = open
+    .filter(t => input.subjects.get(t.person_id)?.kind === "brand")
+    .slice(0, input.brandMaxPerDay)
+    .map(t => t.id)
+  const persons = open
+    .filter(t => {
+      const s = input.subjects.get(t.person_id)
+      return !!s && s.kind === "person" && shadowAllowsAccount(input.shadow, s.accountId)
+    })
+    .slice(0, input.shadow.maxPerDay)
+    .map(t => t.id)
+  return { brands, persons }
+}

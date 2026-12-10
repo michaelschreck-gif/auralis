@@ -7,6 +7,7 @@ import AdminButton from "@/components/halo/admin/AdminButton"
 import RenameAccountForm from "@/components/halo/admin/RenameAccountForm"
 import PlanSelect from "@/components/halo/admin/PlanSelect"
 import { card, formatDate } from "@/components/halo/ui"
+import { subjectDisplayName } from "@/lib/halo/subject-names"
 
 export const dynamic = "force-dynamic"
 // „Messen“ startet Jobs per after() – bis zu 300 s.
@@ -24,7 +25,7 @@ export default async function AdminKonto({ params }: { params: Promise<{ id: str
   if (!account) notFound()
 
   const [{ data: persons }, { data: members }, { data: jobs }] = await Promise.all([
-    db.from("persons").select("id, first_name, last_name, context, market").eq("account_id", id).order("created_at", { ascending: true }),
+    db.from("persons").select("id, first_name, last_name, kind, brand_name, context, market").eq("account_id", id).order("created_at", { ascending: true }),
     db.from("account_members").select("user_id, role, person_id").eq("account_id", id),
     db.from("jobs").select("id, person_id, status, error, created_at").order("created_at", { ascending: false }).limit(200),
   ])
@@ -95,7 +96,7 @@ export default async function AdminKonto({ params }: { params: Promise<{ id: str
             <div key={p.id} className={`${card} p-5`}>
               <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                 <div>
-                  <span className="font-medium text-[#0E1916]">{p.first_name} {p.last_name}</span>
+                  <span className="font-medium text-[#0E1916]">{subjectDisplayName(p)}</span>
                   <span className="block text-xs text-[#6B625A]">{[p.context, p.market.toUpperCase()].filter(Boolean).join(" · ")}</span>
                   <span className="block text-xs text-[#9A9089] mt-1">
                     Halo Score {o.halo.score ?? "–"}{o.halo.band ? ` (${o.halo.band.label})` : ""} · {o.halo.modelsOk}/{o.halo.modelsTotal} Modelle · Stand {formatDate(o.halo.measuredAt)}

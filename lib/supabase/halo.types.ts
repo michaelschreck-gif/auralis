@@ -84,9 +84,15 @@ export type AccountMemberRow = {
   created_at: string
 }
 
+/** Messgegenstand: Person oder Marke (Migration 20261210120000_brands.sql). */
+export type SubjectKind = "person" | "brand"
+
 export type PersonRow = {
   id: string
   account_id: string
+  /** Art; ändert sich nach dem Anlegen nicht (Trigger persons_check_brand_link). */
+  kind: SubjectKind
+  /** Bei Marken '' (Check persons_brand_has_name); Anzeige über subjectDisplayName(). */
   first_name: string
   last_name: string
   context: string | null
@@ -99,6 +105,12 @@ export type PersonRow = {
   own_source_urls: string[]
   public_slug: string | null
   public_profile_enabled: boolean
+  /** Nur Marken: Markenname (Pflicht), Schreibweisen (max. 5), Branche. */
+  brand_name: string | null
+  aliases: string[]
+  industry: string | null
+  /** Nur Personen: Marke im selben Konto (Ambassadors), sonst null. */
+  brand_id: string | null
   created_at: string
   updated_at: string
 }
@@ -419,7 +431,8 @@ export type HaloDatabase = {
         PersonRow,
         WithOptional<
           PersonRow,
-          "id" | "context" | "company" | "market" | "website_url" | "linkedin_url" | "own_source_urls" | "public_slug" | "public_profile_enabled" | "created_at" | "updated_at"
+          | "id" | "kind" | "context" | "company" | "market" | "website_url" | "linkedin_url" | "own_source_urls" | "public_slug"
+          | "public_profile_enabled" | "brand_name" | "aliases" | "industry" | "brand_id" | "created_at" | "updated_at"
         >
       >
       topics: Table<

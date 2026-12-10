@@ -17,3 +17,10 @@ test("Antwort lesen: JSON mit Begründung, Unsinn ergibt null", () => {
   assert.equal(parseSentiment('{"sentiment":"great"}'), null)
   assert.equal(parseSentiment("kaputt {"), null)
 })
+
+test("Anfrage für Marken: Skala mit Bewertungen und Vertrauen", () => {
+  const r = buildSentimentRequest("Lumara Energie", "Lumara Energie ist gut bewertet.", "brand")
+  assert.match(r.system, /portrays one specific brand or company/)
+  assert.match(r.system, /poorly reviewed/)
+  assert.match(r.user, /^Brand: Lumara Energie/)
+})

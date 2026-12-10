@@ -1,7 +1,8 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
-  berlinMonthStart, isRegularDue, manualAvailable, manualRunsSince, nextRegularAt, shadowAllowsAccount, shadowConfig, uiAllowsAccount, uiConfig,
+  berlinMonthStart, isRegularDue, manualAvailable, manualRunsSince, nextRegularAt, pickDueTrackingTopics, shadowAllowsAccount, shadowConfig,
+  uiAllowsAccount, uiConfig,
 } from "./tracking-schedule.ts"
 
 test("Schattenbetrieb: aus ohne Variable, Kontenliste und Tageslimit", () => {
@@ -48,4 +49,35 @@ test("Nachmessungen: Zeilen eines Laufs (ein Tag) zählen einmal", () => {
   assert.equal(manualRunsSince([]), 0)
   assert.equal(manualRunsSince(["2026-12-03T10:00:00Z", "2026-12-03T10:01:00Z", "2026-12-03T10:02:00Z"]), 1)
   assert.equal(manualRunsSince(["2026-12-03T10:00:00Z", "2026-12-10T10:00:00Z"]), 2)
+})
+
+test("Halo für Marken: Marken immer fällig, Personen nur im Schattenbetrieb freigegebener Konten", () => {
+  const topics = [
+    { id: "t1", person_id: "p1" },
+    { id: "t2", person_id: "b1" },
+    { id: "t3", person_id: "b1" },
+    { id: "t4", person_id: "p2" },
+    { id: "t5", person_id: "b2" },
+  ]
+  const subjects = new Map([
+    ["p1", { accountId: "a1", kind: "person" as const }],
+    ["p2", { accountId: "a2", kind: "person" as const }],
+    ["b1", { accountId: "a1", kind: "brand" as const }],
+    ["b2", { accountId: "a2", kind: "brand" as const }],
+  ])
+  const off = shadowConfig({})
+  assert.deepEqual(
+    pickDueTrackingTopics({ topics, subjects, measured: new Set(["t3"]), shadow: off, brandMaxPerDay: 20 }),
+    { brands: ["t2", "t5"], persons: [] },
+  )
+  const onlyA1 = shadowConfig({ HALO_TRACKING_V2_SHADOW: "1", HALO_TRACKING_V2_SHADOW_ACCOUNTS: "a1" })
+  assert.deepEqual(
+    pickDueTrackingTopics({ topics, subjects, measured: new Set(), shadow: onlyA1, brandMaxPerDay: 1 }),
+    { brands: ["t2"], persons: ["t1"] },
+  )
+  // Unbekannter Messgegenstand (gelöscht) wird übersprungen.
+  assert.deepEqual(
+    pickDueTrackingTopics({ topics: [{ id: "tx", person_id: "weg" }], subjects, measured: new Set(), shadow: onlyA1, brandMaxPerDay: 5 }),
+    { brands: [], persons: [] },
+  )
 })

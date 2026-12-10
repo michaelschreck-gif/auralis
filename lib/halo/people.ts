@@ -5,9 +5,11 @@
 
 import { after } from "next/server"
 import type { HaloClient } from "../supabase/halo"
-import type { FrequencyType } from "../supabase/halo.types"
+import type { FrequencyType, MarketId } from "../supabase/halo.types"
 import { enqueueJob, executeJob } from "./jobs"
 import type { StartInput } from "./onboarding"
+import type { BrandInput } from "./subject-names"
+import { runShadowTracking } from "./tracking-shadow"
 
 /**
  * Person + Themen mit der Sitzung des Nutzers anlegen (RLS prüft, dass er
@@ -50,6 +52,46 @@ export async function createPersonWithTopics(
     after(() => executeJob(service, jobId))
   }
   return { ok: true, personId: person.id, jobIds }
+}
+
+/**
+ * Marke + Themen (Kategorien) anlegen, mit der Sitzung des Nutzers (RLS prüft den Owner), und je
+ * Thema die erste Messung nach Tracking 2.0 starten. Marken haben keine bisherige Messung; die
+ * erste Messung zählt als reguläre (trigger scheduled), danach misst der Cron monatlich.
+ * Die Grenze je Art (plans.ts, canAddSubject) prüft der Aufrufer.
+ */
+export async function createBrandWithTopics(
+  db: HaloClient,
+  service: HaloClient,
+  accountId: string,
+  input: BrandInput & { market: MarketId; websiteUrl: string | null; topics: string[] },
+  frequency: FrequencyType = "monthly",
+): Promise<{ ok: true; brandId: string; topicIds: string[] } | { ok: false; error: string }> {
+  const { data: brand, error: brandError } = await db
+    .from("persons")
+    .insert({
+      account_id: accountId,
+      kind: "brand",
+      first_name: "",
+      last_name: "",
+      brand_name: input.brandName,
+      aliases: input.aliases,
+      industry: input.industry,
+      market: input.market,
+      website_url: input.websiteUrl,
+    })
+    .select("id")
+    .single()
+  if (brandError || !brand) return { ok: false, error: "Marke konnte nicht angelegt werden." }
+
+  const { data: topics, error: topicsError } = await db
+    .from("topics")
+    .insert(input.topics.map(name => ({ person_id: brand.id, name, frequency })))
+    .select("id")
+  if (topicsError || !topics) return { ok: false, error: "Themen konnten nicht angelegt werden." }
+
+  for (const t of topics) after(() => runShadowTracking(service, t.id))
+  return { ok: true, brandId: brand.id, topicIds: topics.map(t => t.id) }
 }
 
 /** Team-Konto, dessen Owner der Nutzer ist (erstes), sonst null. */

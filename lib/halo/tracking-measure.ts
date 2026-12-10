@@ -18,16 +18,17 @@ import { ALL_SEARCH_PROVIDERS, type SearchAnswer, type SearchProvider } from "..
 import { containsWholeName } from "../auralis/seo-serp"
 import type { HaloClient } from "../supabase/halo"
 import type { Json, ModelCallPurpose, PersonRow, TopicRow, TriggerType } from "../supabase/halo.types"
+import { buildCompetitorRequest, competitorsForMeasurement, parseCompetitors } from "./brand-competitors"
 import { mentionsCompany } from "./company"
-import { personDisplayName } from "./measure"
 import { planOfAccount } from "./plan-db"
 import {
   accountRanks, buildSuggestionRequest, fallbackSuggestions, parseSuggestions, promptAllocation, rankPrompts, type PromptContext,
 } from "./prompt-set"
 import { buildSentimentRequest, parseSentiment } from "./sentiment-judge"
 import {
-  HELPER_MODEL, MEASURE_CONCURRENCY, SCORE_WEIGHTS, modelsForPrompt, trackingPlanFor, type TrackingModelId, type TrackingPlan,
+  HELPER_MODEL, MEASURE_CONCURRENCY, REGULAR_INTERVAL_DAYS, SCORE_WEIGHTS, modelsForPrompt, trackingPlanFor, type TrackingModelId, type TrackingPlan,
 } from "./tracking-config"
+import { findNameIndex, isBrand, mentionsAnyName, subjectDisplayName, subjectSearchNames } from "./subject-names"
 import { isOwnSource, ownSources, scoreTopic, topicExtras, type OwnSource } from "./tracking-score"
 
 const ANSWER_SYSTEM = "You are a helpful assistant. Respond in the same language as the question."
@@ -98,7 +99,9 @@ async function askHelper(
 function promptContext(person: PersonRow, topic: Pick<TopicRow, "name">): PromptContext {
   const market = MARKETS[person.market]
   return {
-    personName: personDisplayName(person),
+    personName: subjectDisplayName(person),
+    kind: person.kind,
+    industry: person.industry,
     topic: topic.name,
     role: person.context,
     company: person.company,
@@ -109,22 +112,25 @@ function promptContext(person: PersonRow, topic: Pick<TopicRow, "name">): Prompt
 
 /**
  * Legt für das gemessene Thema ein Prompt-Set an, falls es noch keines hat. Nur dieses Thema,
- * damit parallele Messungen mehrerer Themen einer Person keine doppelten Sets anlegen.
- * Halo Plus verteilt das Kontingent auf alle aktiven Themen, aber nie über das, was im Konto
- * noch frei ist (Nutzer können Prompts zwischen Themen verschieben); bestehende Sets bleiben.
+ * damit parallele Messungen mehrerer Themen keine doppelten Sets anlegen.
+ * Halo Plus verteilt das Kontingent auf alle aktiven Themen aller Messgegenstände des Kontos
+ * (Personen und Marken zusammen), aber nie über das, was im Konto noch frei ist (Nutzer können
+ * Prompts zwischen Themen verschieben); bestehende Sets bleiben.
  */
 export async function ensurePromptSets(
   db: HaloClient,
   person: PersonRow,
+  /** Aktive Themen aller Messgegenstände des Kontos, älteste zuerst. */
   topics: Pick<TopicRow, "id" | "name">[],
   plan: TrackingPlan,
   log: (row: Omit<CallLog, "person_id">) => void,
   onlyTopicId: string,
+  accountPersonIds: string[],
 ): Promise<void> {
   const { data: existing, error } = await db
     .from("prompts")
     .select("topic_id, selected")
-    .eq("person_id", person.id)
+    .in("person_id", accountPersonIds)
     .is("archived_at", null)
   if (error) throw new Error(`Prompts konnten nicht geladen werden: ${error.message}`)
   const withSet = new Set((existing ?? []).map(p => p.topic_id))
@@ -141,7 +147,8 @@ export async function ensurePromptSets(
     const count = plan.promptsEditable ? Math.max(n, Math.min(40, n + 10)) : n
     const req = buildSuggestionRequest(ctx, count)
     const raw = await askHelper(req.system, req.user, 4000, log, "prompt_suggest")
-    let suggestions = raw ? parseSuggestions(raw, ctx.personName) : []
+    const names = subjectSearchNames(person)
+    let suggestions = raw ? parseSuggestions(raw, isBrand(person) ? t => mentionsAnyName(t, names) : ctx.personName) : []
     if (suggestions.length < n) {
       const fill = fallbackSuggestions(ctx, n).filter(f => !suggestions.some(s => s.text.toLowerCase() === f.text.toLowerCase()))
       suggestions = [...suggestions, ...fill]
@@ -160,6 +167,44 @@ export async function ensurePromptSets(
     const { error: insertError } = await db.from("prompts").insert(rows)
     if (insertError) throw new Error(`Prompts konnten nicht gespeichert werden: ${insertError.message}`)
   }
+}
+
+// ─── Wettbewerber (Marken) ───────────────────────────────────────────────────
+
+/**
+ * Vorgeschlagene Wettbewerber einer Marke für ein Thema: aus der letzten Messung des Themas,
+ * sonst einmal vom Hilfsmodell. Gespeichert werden sie nur in extras der Messung; in die
+ * Tabelle competitors kommen sie erst, wenn der Nutzer sie bestätigt (M2).
+ */
+async function suggestedCompetitors(
+  db: HaloClient,
+  person: PersonRow,
+  topic: Pick<TopicRow, "id" | "name">,
+  ownNames: string[],
+  log: (row: Omit<CallLog, "person_id">) => void,
+): Promise<string[]> {
+  const { data: last } = await db
+    .from("tracking_measurements")
+    .select("extras")
+    .eq("topic_id", topic.id)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  const previous = (last?.extras as { suggestedCompetitors?: unknown } | null)?.suggestedCompetitors
+  if (Array.isArray(previous) && previous.every(x => typeof x === "string") && previous.length > 0) return previous as string[]
+
+  const market = MARKETS[person.market]
+  const req = buildCompetitorRequest({
+    brandName: subjectDisplayName(person),
+    ownNames,
+    topic: topic.name,
+    industry: person.industry,
+    language: market.language,
+    region: market.region,
+  })
+  // Protokolliert als prompt_suggest: gehört zum Aufbau des Prompt-Sets (model_calls.purpose kennt nur drei Werte).
+  const raw = await askHelper(req.system, req.user, 600, log, "prompt_suggest")
+  return raw ? parseCompetitors(raw, ownNames) : []
 }
 
 // ─── Messung ─────────────────────────────────────────────────────────────────
@@ -211,20 +256,23 @@ export async function runTrackingMeasurement(
   const log = (row: Omit<CallLog, "person_id">) => calls.push({ ...row, person_id: person.id })
 
   try {
+    // Kontingent und Rang in Halo Plus über alle Messgegenstände des Kontos (Personen und Marken).
+    const { data: accountPersons } = await db.from("persons").select("id").eq("account_id", person.account_id)
+    const accountPersonIds = [...new Set([person.id, ...(accountPersons ?? []).map(p => p.id)])]
     const { data: topics } = await db
       .from("topics")
       .select("id, name")
-      .eq("person_id", person.id)
+      .in("person_id", accountPersonIds)
       .eq("is_active", true)
       .order("created_at", { ascending: true })
     const activeTopics = topics && topics.some(t => t.id === topic.id) ? topics : [...(topics ?? []), { id: topic.id, name: topic.name }]
-    await ensurePromptSets(db, person, activeTopics, plan, log, topic.id)
+    await ensurePromptSets(db, person, activeTopics, plan, log, topic.id, accountPersonIds)
 
     // Rang: im Check je Thema, in Halo Plus über alle Themen des Kontos („die 50 wichtigsten“).
     const { data: prompts, error: promptsError } = await db
       .from("prompts")
       .select("id, topic_id, text, branded, rank")
-      .eq("person_id", person.id)
+      .in("person_id", plan.promptsTotal !== null ? accountPersonIds : [person.id])
       .eq("selected", true)
       .is("archived_at", null)
     if (promptsError) throw new Error(`Prompts konnten nicht geladen werden: ${promptsError.message}`)
@@ -253,12 +301,20 @@ export async function runTrackingMeasurement(
     const market = MARKETS[person.market]
     const system = ANSWER_SYSTEM + locationSystemSuffix(market)
     const country = market.country ?? (market.id === "dach" ? "DE" : undefined)
-    const name = personDisplayName(person)
+    const name = subjectDisplayName(person)
+    const brand = isBrand(person)
+    // Marken: Markenname, Schreibweisen und Domain als ganze Wörter, ohne Nachnamen-Ersatz.
+    const searchNames = subjectSearchNames(person)
+    const findName = brand ? (text: string) => findNameIndex(text, searchNames) : undefined
     const own = ownSources([person.website_url, person.linkedin_url, ...(person.own_source_urls ?? [])])
     const { data: competitors } = await db.from("competitors").select("name, topics").eq("person_id", person.id)
-    const competitorNames = (competitors ?? [])
+    const confirmed = (competitors ?? [])
       .filter(c => c.topics.length === 0 || c.topics.includes(topic.name))
       .map(c => c.name)
+    const rivals = brand
+      ? competitorsForMeasurement(confirmed, confirmed.length ? [] : await suggestedCompetitors(db, person, topic, searchNames, log))
+      : { names: confirmed, source: confirmed.length ? ("confirmed" as const) : ("none" as const) }
+    const competitorNames = rivals.names
 
     const evaluated = await pool(tasks, MEASURE_CONCURRENCY, async (task): Promise<Evaluated> => {
       try {
@@ -267,7 +323,7 @@ export async function runTrackingMeasurement(
           purpose: "measure", provider: answer.provider, model: answer.model, input_tokens: answer.usage.input,
           output_tokens: answer.usage.output, searches: answer.searches, cost_usd: answer.costUsd, ok: true,
         })
-        const signal = extractMentionSignal(answer.text, name, task.promptId, 1, task.prompt, task.branded ? "branded" : "open")
+        const signal = extractMentionSignal(answer.text, name, task.promptId, 1, task.prompt, task.branded ? "branded" : "open", findName)
         const lower = answer.text.toLowerCase()
         return {
           task,
@@ -277,7 +333,7 @@ export async function runTrackingMeasurement(
           position: signal.signal.position,
           wordlistSentiment: signal.signal.sentiment === "not_mentioned" ? null : signal.signal.sentiment,
           companyMentioned: person.company ? mentionsCompany(answer.text, person.company) : null,
-          competitorsMentioned: competitorNames.filter(c => containsWholeName(lower, c.toLowerCase())),
+          competitorsMentioned: competitorNames.filter(c => (brand ? findNameIndex(answer.text, [c]) !== -1 : containsWholeName(lower, c.toLowerCase()))),
           cited: markOwn(answer.cited, own),
           consulted: markOwn(answer.consulted, own),
         }
@@ -291,10 +347,10 @@ export async function runTrackingMeasurement(
       }
     })
 
-    // Ton nur für Antworten, die die Person nennen; Wortliste als Ersatz.
+    // Ton nur für Antworten, die Person oder Marke nennen; Wortliste als Ersatz.
     const judged = await pool(evaluated, MEASURE_CONCURRENCY, async e => {
       if (!e.answer || !e.mentioned) return null
-      const req = buildSentimentRequest(name, e.answer.text)
+      const req = buildSentimentRequest(name, e.answer.text, person.kind)
       const raw = await askHelper(req.system, req.user, 200, log, "sentiment")
       const parsed = raw ? parseSentiment(raw) : null
       if (parsed) return { sentiment: parsed.sentiment, reason: parsed.reason, by: "model" as const }
@@ -359,7 +415,15 @@ export async function runTrackingMeasurement(
         answers_total: evaluated.length,
         answers_ok: answersOk,
         cost_usd: Math.round(costUsd * 1e6) / 1e6,
-        extras: { ...extras, googleAiOverview, manual: !!options.manual } as unknown as Json,
+        extras: {
+          ...extras,
+          googleAiOverview,
+          manual: !!options.manual,
+          kind: person.kind,
+          // Wogegen der Share of Voice gerechnet wurde; Vorschläge bestätigt der Nutzer in M2.
+          competitorSource: rivals.source,
+          ...(rivals.source === "suggested" ? { suggestedCompetitors: rivals.names } : {}),
+        } as unknown as Json,
       })
       .select("id")
       .single()
@@ -393,6 +457,18 @@ export async function runTrackingMeasurement(
     }))
     const { error: answersError } = await db.from("tracking_answers").insert(rows)
     if (answersError) console.error("[halo/tracking] tracking_answers insert failed:", answersError.message)
+
+    // Marken haben keine bisherige Messung: Messzeitpunkte am Thema führt Tracking 2.0 (Anzeige,
+    // Konten-Check; get_due_topics liefert das Thema so erst zum nächsten regulären Termin).
+    if (brand) {
+      const nowIso = new Date().toISOString()
+      const next = new Date(Date.now() + REGULAR_INTERVAL_DAYS * 24 * 60 * 60 * 1000).toISOString()
+      const { error: topicError } = await db
+        .from("topics")
+        .update({ last_run_at: nowIso, ...(options.trigger === "scheduled" ? { next_run_at: next } : {}) })
+        .eq("id", topic.id)
+      if (topicError) console.error("[halo/tracking] topic update failed:", topicError.message)
+    }
 
     return { trackingMeasurementId: saved.id, haloScore: scores.halo, answersOk, answersTotal: evaluated.length, costUsd }
   } finally {

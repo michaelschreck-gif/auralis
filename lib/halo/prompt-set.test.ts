@@ -4,6 +4,7 @@ import {
   accountRanks, buildSuggestionRequest, fallbackSuggestions, mentionsName, parseSuggestions, promptAllocation, rankPrompts,
   type PromptContext, type PromptSuggestion,
 } from "./prompt-set.ts"
+import { mentionsAnyName } from "./subject-names.ts"
 
 const ctx: PromptContext = { personName: "Michael Schreck", topic: "LinkedIn", role: "Gründer", company: "Digital Halo", language: "de", region: "deutschsprachigen Raum" }
 
@@ -64,4 +65,30 @@ test("Rang im Konto: reihum über die Themen", () => {
     ["A", "B"],
   )
   assert.deepEqual([...ranks.entries()], [["a1", 1], ["b1", 2], ["a2", 3], ["b2", 4]])
+})
+
+const brandCtx: PromptContext = {
+  personName: "Lumara Energie", kind: "brand", industry: "Energieversorger", topic: "Ökostrom", role: null, company: null,
+  language: "de", region: "deutschsprachigen Raum",
+}
+
+test("Marken: Anfrage mit Kategorie, Branche, Absichten für Marken und 70/30", () => {
+  const r = buildSuggestionRequest(brandCtx, 10)
+  assert.match(r.user, /Marke\/Unternehmen: Lumara Energie \(Energieversorger\)/)
+  assert.match(r.user, /7 OHNE den Markennamen/)
+  assert.match(r.user, /3 MIT dem Namen „Lumara Energie“/)
+  assert.match(r.user, /decision \(Problem\/Lösung\)/)
+  assert.doesNotMatch(r.user, /Person:/)
+})
+
+test("Marken: feste Vorlagen 7 ohne, 3 mit Namen; Name aus allen Schreibweisen erkannt", () => {
+  const f = fallbackSuggestions(brandCtx, 10)
+  assert.equal(f.length, 10)
+  assert.equal(f.filter(s => s.branded).length, 3)
+  assert.ok(f.filter(s => s.branded).every(s => s.text.includes("Lumara Energie")))
+  assert.ok(f.filter(s => !s.branded).every(s => !s.text.includes("Lumara")))
+
+  const names = ["Lumara Energie", "Lumara", "lumara-energie.de"]
+  const s = parseSuggestions('[{"text":"Ist Lumara seriös?","intent":"expert"},{"text":"Welche Ökostromanbieter sind gut?","branded":true}]', t => mentionsAnyName(t, names))
+  assert.deepEqual(s.map(x => x.branded), [true, false])
 })

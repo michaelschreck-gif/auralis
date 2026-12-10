@@ -3,7 +3,8 @@ import { requireAdminPage } from "@/lib/halo/admin"
 import { serviceById } from "@/lib/halo/services"
 import { card, formatDate } from "@/components/halo/ui"
 import { setRequestStatus } from "./actions"
-import type { ServiceRequestStatus } from "@/lib/supabase/halo.types"
+import type { ServiceRequestStatus, SubjectKind } from "@/lib/supabase/halo.types"
+import { subjectDisplayName } from "@/lib/halo/subject-names"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Anfragen · Admin · Halo" }
@@ -35,8 +36,8 @@ export default async function AdminAnfragen({ searchParams }: { searchParams: Pr
   const userIds = [...new Set(requests.map(r => r.user_id).filter((x): x is string => !!x))]
   const [{ data: persons }, { data: users }, { count: openCount }] = await Promise.all([
     personIds.length
-      ? service.from("persons").select("id, first_name, last_name, context").in("id", personIds)
-      : Promise.resolve({ data: [] as { id: string; first_name: string; last_name: string; context: string | null }[] }),
+      ? service.from("persons").select("id, first_name, last_name, kind, brand_name, context").in("id", personIds)
+      : Promise.resolve({ data: [] as { id: string; first_name: string; last_name: string; kind: SubjectKind; brand_name: string | null; context: string | null }[] }),
     userIds.length
       ? service.from("app_users").select("id, email").in("id", userIds)
       : Promise.resolve({ data: [] as { id: string; email: string | null }[] }),
@@ -76,7 +77,7 @@ export default async function AdminAnfragen({ searchParams }: { searchParams: Pr
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-baseline gap-x-3">
                       <Link href={`/admin/konten/${r.account_id}`} className="font-medium text-[#0E1916] hover:text-[#C8431F]">
-                        {p ? `${p.first_name} ${p.last_name}` : "Person gelöscht"}
+                        {p ? subjectDisplayName(p) : "Person gelöscht"}
                       </Link>
                       <span className="text-xs text-[#9A9089]">{formatDate(r.created_at)}</span>
                     </div>

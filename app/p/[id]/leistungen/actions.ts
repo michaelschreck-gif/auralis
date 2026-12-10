@@ -3,7 +3,7 @@
 import { createHaloServerClient } from "@/lib/supabase/halo"
 import type { Json } from "@/lib/supabase/halo.types"
 import { loadHaloScore } from "@/lib/halo/load"
-import { personDisplayName } from "@/lib/halo/measure"
+import { subjectDisplayName } from "@/lib/halo/subject-names"
 import { isMailConfigured, sendMail } from "@/lib/halo/mail"
 import { serviceById, validServiceIds } from "@/lib/halo/services"
 
@@ -36,7 +36,7 @@ export async function requestServices(input: {
   // RLS: nur sichtbar, wenn der Login Zugriff auf die Person hat.
   const { data: person } = await db
     .from("persons")
-    .select("id, account_id, first_name, last_name, context")
+    .select("id, account_id, first_name, last_name, kind, brand_name, context")
     .eq("id", input.personId)
     .maybeSingle()
   if (!person) return { ok: false, error: "Person nicht gefunden." }
@@ -75,7 +75,7 @@ export async function requestServices(input: {
 
   const to = process.env.LEAD_NOTIFY_EMAIL
   if (to && isMailConfigured()) {
-    const name = personDisplayName(person)
+    const name = subjectDisplayName(person)
     const titles = ids.map(id => serviceById(id)!.title)
     const pillars = halo.pillars.map(p => `${p.label}: ${p.measured ? p.value : "nicht gemessen"}`).join(" · ")
     const lines = [

@@ -8,7 +8,7 @@ import { NextResponse } from "next/server"
 import { createHaloServerClient } from "@/lib/supabase/halo"
 import { loadPersonOverview } from "@/lib/halo/load"
 import { loadLatestMeasurements } from "@/lib/halo/details"
-import { personDisplayName } from "@/lib/halo/measure"
+import { subjectDisplayName } from "@/lib/halo/subject-names"
 import type { SeoRunOutcome } from "@/lib/auralis/seo-providers"
 import { HaloReport } from "@/lib/pdf/HaloReport"
 
@@ -26,7 +26,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   const { data: { user } } = await db.auth.getUser()
   if (!user) return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 })
 
-  const { data: person } = await db.from("persons").select("first_name, last_name, context").eq("id", id).maybeSingle()
+  const { data: person } = await db.from("persons").select("first_name, last_name, kind, brand_name, context").eq("id", id).maybeSingle()
   if (!person) return NextResponse.json({ error: "Person nicht gefunden." }, { status: 404 })
 
   const [overview, latest, { data: googleRows }] = await Promise.all([
@@ -36,7 +36,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   ])
   const aiByTopic = new Map(latest.map(m => [m.topicId, m.aiScore]))
   const nameSearch = (googleRows?.[0]?.raw as unknown as SeoRunOutcome | null)?.nameSearch
-  const name = personDisplayName(person)
+  const name = subjectDisplayName(person)
   const now = new Date()
 
   const buffer = await renderToBuffer(
