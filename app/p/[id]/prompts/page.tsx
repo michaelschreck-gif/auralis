@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation"
 import { createHaloServerClient } from "@/lib/supabase/halo"
-import { highlightName, stripMarkdown } from "@/lib/halo/text"
+import { highlightNames, stripMarkdown } from "@/lib/halo/text"
+import { isBrand, subjectDisplayName, subjectSearchNames } from "@/lib/halo/subject-names"
 import { loadPromptsData, trackingUi, type PromptAnswerDetail, type PromptView } from "@/lib/halo/tracking-load"
 import { MODEL_LABELS, promptCells, promptQuota, providersIn, type ViewAnswer } from "@/lib/halo/tracking-view"
 import { AddPromptForm, PromptEditBar } from "@/components/halo/PromptControls"
@@ -22,10 +23,13 @@ export default async function PromptsPage({ params }: { params: Promise<{ id: st
   if (!ui.enabled) notFound()
 
   const [{ data: person }, data] = await Promise.all([
-    db.from("persons").select("first_name, last_name").eq("id", id).single(),
+    db.from("persons").select("first_name, last_name, kind, brand_name, aliases, website_url").eq("id", id).single(),
     loadPromptsData(db, id),
   ])
   const editable = ui.plan.promptsEditable
+  // Markiert in Antworten: Person = voller Name und Nachname, Marke = Markenname, Schreibweisen, Domain.
+  const brand = !!person && isBrand(person)
+  const names = !person ? [] : brand ? subjectSearchNames(person) : [subjectDisplayName(person), ...(person.last_name.trim().length >= 3 ? [person.last_name.trim()] : [])]
   const providers = providersIn(data.answers)
   const quota = promptQuota(data.prompts.filter(p => p.selected).length, ui.plan.promptsTotal)
 
@@ -76,7 +80,7 @@ export default async function PromptsPage({ params }: { params: Promise<{ id: st
             </div>
 
             {selected.length === 0 ? (
-              <p className="mt-4 text-sm text-[var(--h-muted)]">In diesem Thema wird gerade kein Prompt gemessen.</p>
+              <p className="mt-4 text-sm text-[var(--h-muted)]">In {brand ? "dieser Kategorie" : "diesem Thema"} wird gerade kein Prompt gemessen.</p>
             ) : (
               <ol className="mt-4 space-y-2">
                 {selected.map((p, i) => (
@@ -86,8 +90,7 @@ export default async function PromptsPage({ params }: { params: Promise<{ id: st
                     prompt={p}
                     answers={data.answers.filter(a => a.promptId === p.id)}
                     providers={providers}
-                    firstName={person?.first_name ?? ""}
-                    lastName={person?.last_name ?? ""}
+                    names={names}
                     edit={editable ? { personId: id, topics: data.topics } : null}
                   />
                 ))}
@@ -117,7 +120,7 @@ export default async function PromptsPage({ params }: { params: Promise<{ id: st
       })}
 
       <p className="text-xs text-[var(--h-dim)]">
-        ✓ genannt (mit Platz in Aufzählungen) · – nicht genannt · ! Modell hat nicht geantwortet. Prompts mit deinem Namen zählen nicht für die Nennungen, sondern für Quellen und Ton.
+        ✓ genannt (mit Platz in Aufzählungen) · – nicht genannt · ! Modell hat nicht geantwortet. Prompts mit {brand ? "deinem Markennamen" : "deinem Namen"} zählen nicht für die Nennungen, sondern für Quellen und Ton.
       </p>
     </div>
   )
@@ -132,16 +135,14 @@ function PromptItem({
   prompt,
   answers,
   providers,
-  firstName,
-  lastName,
+  names,
   edit,
 }: {
   index: number
   prompt: PromptView
   answers: PromptAnswerDetail[]
   providers: string[]
-  firstName: string
-  lastName: string
+  names: string[]
   edit: { personId: string; topics: { id: string; name: string }[] } | null
 }) {
   const cells = promptCells(prompt.id, answers, providers)
@@ -181,7 +182,7 @@ function PromptItem({
               {a.sentimentReason && <p className="mt-1 text-[11px] text-[var(--h-dim)]">{a.sentimentReason}</p>}
               {a.response && (
                 <p className="mt-2 text-sm text-[var(--h-text-2)] whitespace-pre-line leading-relaxed">
-                  {highlightName(stripMarkdown(a.response), firstName, lastName).map((s, i) =>
+                  {highlightNames(stripMarkdown(a.response), names).map((s, i) =>
                     s.match ? (
                       <mark key={i} className="bg-[var(--h-bad-bg)] text-[var(--h-text)] rounded px-0.5">{s.text}</mark>
                     ) : (

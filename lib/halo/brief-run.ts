@@ -17,6 +17,7 @@ import { loadPersonChanges } from "./changes-db"
 import { loadPersonOverview } from "./load"
 import { isMailConfigured, sendMail, unsubscribeToken } from "./mail"
 import { subjectDisplayName } from "./subject-names"
+import { bandFor } from "./score"
 import { isMonthlyBriefDay } from "./plans"
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
@@ -60,10 +61,12 @@ export async function composeBrief(db: HaloClient, userId: string, links: BriefL
   if (persons.length === 0) return null
 
   const onlyIndividual = (accounts ?? []).every(a => a.type === "individual")
-  const self = persons.length === 1 && (ownerAccounts.length === 0 || onlyIndividual)
+  // „Dein Halo Score“ nur für eine Person selbst, nie für eine Marke.
+  const self = persons.length === 1 && persons[0].kind !== "brand" && (ownerAccounts.length === 0 || onlyIndividual)
 
   const briefPersons: BriefPerson[] = await Promise.all(
     persons.map(async p => {
+      if (p.kind === "brand") return brandBriefEntry(db, p.id, subjectDisplayName(p), `${links.appOrigin}/p/${p.id}`, since)
       const who = self ? YOU : subjectFor(subjectDisplayName(p))
       const [overview, changes] = await Promise.all([loadPersonOverview(db, p.id), loadPersonChanges(db, p.id, since, who)])
       const before = scoreAt(overview.history, since)
@@ -174,4 +177,33 @@ export async function runWeeklyBriefs(
     }
   }
   return { configured: true, week, recipients: users?.length ?? 0, sent, skipped, failed }
+}
+
+/**
+ * Halo für Marken: Marken messen nur nach Tracking 2.0. Im Brief stehen ihr jüngster Score,
+ * die Veränderung zur letzten Messung vor `since` und ob seitdem neu gemessen wurde.
+ */
+async function brandBriefEntry(db: HaloClient, brandId: string, name: string, url: string, since: string): Promise<BriefPerson> {
+  const { data } = await db
+    .from("tracking_measurements")
+    .select("halo_score, created_at")
+    .eq("person_id", brandId)
+    .not("halo_score", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(20)
+  const rows = data ?? []
+  const latest = rows[0] ?? null
+  const before = rows.find(r => r.created_at < since) ?? null
+  const score = latest?.halo_score ?? null
+  return {
+    name,
+    url,
+    score,
+    band: score === null ? null : bandFor(score).label,
+    delta: score !== null && before?.halo_score != null && latest !== before ? score - before.halo_score : null,
+    changes: [],
+    action: null,
+    kind: "brand",
+    fresh: !!latest && latest.created_at >= since,
+  }
 }

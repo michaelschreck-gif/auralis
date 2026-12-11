@@ -6,6 +6,7 @@
 import { NextResponse, after } from "next/server"
 import { apiError, authenticate, personOf } from "@/lib/halo/api"
 import { activeJobId, enqueueJob, executeJob } from "@/lib/halo/jobs"
+import { BRAND_LEGACY_ERROR } from "@/lib/halo/measure"
 import { checkManualMeasure } from "@/lib/halo/plan-db"
 
 export const dynamic = "force-dynamic"
@@ -17,6 +18,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const p = await personOf(auth.ctx, (await ctx.params).id)
   if (!p.ok) return p.response
   const { db } = auth.ctx
+  // Halo für Marken: Marken messen nur nach Tracking 2.0, monatlich automatisch.
+  if (p.person.kind === "brand") return apiError(BRAND_LEGACY_ERROR, "BRAND_TRACKING_ONLY", 409)
 
   const { data: topics } = await db.from("topics").select("id").eq("person_id", p.person.id).eq("is_active", true)
   if (!topics || topics.length === 0) return apiError("Die Person hat keine aktiven Themen.", "NO_TOPICS", 400)

@@ -3,17 +3,20 @@
 import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
 import { createHaloServerClient, createHaloServiceClient } from "@/lib/supabase/halo"
-import { ownedTeamAccount } from "@/lib/halo/people"
+import { ownedAccount } from "@/lib/halo/brand-db"
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string }
 
-/** Prüft, dass die Person zum Team-Konto des angemeldeten Owners gehört. */
+/**
+ * Prüft, dass die Person (oder Marke) zum Konto des angemeldeten Owners gehört.
+ * Team-Konten wie bisher; Einzelkonten mit Person und Marke (Halo für Marken) zum Löschen.
+ */
 async function ownerContext(personId: string) {
   const db = await createHaloServerClient()
   const { data: { user } } = await db.auth.getUser()
   if (!user) return { error: "Bitte melde dich erneut an." } as const
-  const team = await ownedTeamAccount(db, user.id)
-  if (!team) return { error: "Nur im Team-Konto möglich." } as const
+  const team = await ownedAccount(db, user.id)
+  if (!team) return { error: "Nur im eigenen Konto möglich." } as const
   const { data: person } = await db.from("persons").select("id, account_id").eq("id", personId).maybeSingle()
   if (!person || person.account_id !== team.id) return { error: "Person nicht gefunden." } as const
   return { db, user, team, person } as const
@@ -36,6 +39,7 @@ export async function inviteAccess(personId: string, rawEmail: string): Promise<
 
   const ctx = await ownerContext(personId)
   if ("error" in ctx) return { ok: false, error: ctx.error as string }
+  if (ctx.team.type !== "team") return { ok: false, error: "Zugänge gibt es nur im Team-Konto." }
   if (email === ctx.user.email?.toLowerCase()) return { ok: false, error: "Du hast als Owner bereits Zugang." }
 
   const service = createHaloServiceClient()
@@ -90,6 +94,11 @@ export async function revokeAccess(personId: string, userId: string): Promise<Ac
 export async function deletePerson(personId: string): Promise<ActionResult> {
   const ctx = await ownerContext(personId)
   if ("error" in ctx) return { ok: false, error: ctx.error as string }
+  // Einzelkonto: der letzte Messgegenstand bleibt (sonst stünde das Konto leer da).
+  if (ctx.team.type !== "team") {
+    const { count } = await ctx.db.from("persons").select("id", { count: "exact", head: true }).eq("account_id", ctx.team.id)
+    if ((count ?? 0) <= 1) return { ok: false, error: "Der letzte Eintrag im Konto lässt sich nicht löschen." }
+  }
   const { error } = await ctx.db.from("persons").delete().eq("id", personId)
   if (error) return { ok: false, error: "Person konnte nicht gelöscht werden." }
   revalidatePath("/personen")

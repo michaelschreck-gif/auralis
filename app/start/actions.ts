@@ -7,7 +7,9 @@ import { notifyNewLead } from "@/lib/halo/leads"
 import { accountNameFor, pendingCheckOf, validateStartInput } from "@/lib/halo/onboarding"
 import { createPersonWithTopics, ownedTeamAccount } from "@/lib/halo/people"
 import { checkTeamSeat, planOfAccount, planOfOwner } from "@/lib/halo/plan-db"
-import { planLimits } from "@/lib/halo/plans"
+import { canAddSubject, planLimits } from "@/lib/halo/plans"
+import { ownedAccount, subjectCounts } from "@/lib/halo/brand-db"
+import { brandsEnabledFor } from "@/lib/halo/brands-config"
 
 export type StartResult =
   | { ok: true; personId: string; jobIds: string[] }
@@ -91,11 +93,27 @@ export async function completeQuickStart(): Promise<StartResult> {
   return res
 }
 
-/** „Person hinzufügen“ im Team: wie der Assistent, nur in das bestehende Team-Konto. */
+/**
+ * „Person hinzufügen“ im Team: wie der Assistent, nur in das bestehende Team-Konto.
+ * Halo für Marken (HALO_BRANDS): auch die eine Person eines Einzelkontos, das mit einer Marke begann.
+ */
 export async function addPersonToTeam(raw: Record<string, unknown>): Promise<StartResult> {
   const db = await createHaloServerClient()
   const { data: { user } } = await db.auth.getUser()
   if (!user) return { ok: false, error: "Bitte melde dich erneut an." }
+
+  const own = await ownedAccount(db, user.id)
+  if (own && own.type === "individual" && brandsEnabledFor(own.id)) {
+    const plan = await planOfAccount(db, own.id)
+    const counts = await subjectCounts(db, own.id)
+    if (!canAddSubject(plan, "person", counts.person, "individual")) {
+      return { ok: false, error: "In einem Einzelkonto gibt es eine Person. Weitere Personen gibt es mit einem Team-Konto (auf Anfrage)." }
+    }
+    const limits = planLimits(plan)
+    const parsed = validateStartInput({ ...raw, accountType: "individual" }, limits.topicsPerPerson)
+    if (!parsed.ok) return parsed
+    return createPersonWithTopics(db, createHaloServiceClient(), own.id, parsed.value, limits.frequency)
+  }
 
   const team = await ownedTeamAccount(db, user.id)
   if (!team) return { ok: false, error: "Personen hinzufügen geht nur in einem Team-Konto." }

@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server"
 import { crossDomainRedirect, domainConfigFromEnv } from "@/lib/domains"
 import { safeNextPath } from "@/lib/halo/onboarding"
 import { isLocale, localeFromPath } from "@/lib/i18n/site"
+import { TOOL_LANG_COOKIE, TOOL_LANG_HEADER } from "@/lib/i18n/tool-lang"
 
 const PROTECTED_PREFIXES = ["/start", "/weiter", "/p", "/personen", "/konto", "/admin"]
 
@@ -23,6 +24,18 @@ export async function proxy(request: NextRequest) {
   request.headers.set("x-halo-lang", lang)
 
   if (!isProtected && !isAuthPage) return NextResponse.next({ request })
+
+  // Sprache der Marken-Oberfläche im Tool (lib/i18n/tool-locale.ts): ?lang= merkt sich ein Cookie,
+  // damit sie nach Login und Registrierung erhalten bleibt. Der Rest des Tools bleibt Deutsch.
+  const langCookie = request.cookies.get(TOOL_LANG_COOKIE)?.value
+  const toolLang = langParam && isLocale(langParam) ? langParam : isLocale(langCookie) ? langCookie : "de"
+  request.headers.set(TOOL_LANG_HEADER, toolLang)
+  const rememberLang = <T extends NextResponse>(res: T): T => {
+    if (langParam && isLocale(langParam) && langParam !== langCookie) {
+      res.cookies.set(TOOL_LANG_COOKIE, langParam, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" })
+    }
+    return res
+  }
 
   let supabaseResponse = NextResponse.next({ request })
 
@@ -51,15 +64,15 @@ export async function proxy(request: NextRequest) {
   if (!user && isProtected) {
     const login = new URL("/login", request.url)
     login.searchParams.set("next", pathname + search)
-    return NextResponse.redirect(login)
+    return rememberLang(NextResponse.redirect(login))
   }
 
   if (user && isAuthPage) {
     const next = safeNextPath(request.nextUrl.searchParams.get("next"), "/weiter")
-    return NextResponse.redirect(new URL(next, request.url))
+    return rememberLang(NextResponse.redirect(new URL(next, request.url)))
   }
 
-  return supabaseResponse
+  return rememberLang(supabaseResponse)
 }
 
 export const config = {

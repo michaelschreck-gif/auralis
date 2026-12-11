@@ -9,6 +9,7 @@
 import { NextResponse, after } from "next/server"
 import { createHaloServerClient, createHaloServiceClient } from "@/lib/supabase/halo"
 import { activeJobId, enqueueJob, executeJob } from "@/lib/halo/jobs"
+import { BRAND_LEGACY_ERROR } from "@/lib/halo/measure"
 import { checkManualMeasure } from "@/lib/halo/plan-db"
 
 export const maxDuration = 300
@@ -23,6 +24,9 @@ export async function POST(_req: Request, ctx: { params: Promise<{ topicId: stri
   const { data: topic } = await supabase.from("topics").select("id, person_id, is_active").eq("id", topicId).maybeSingle()
   if (!topic) return NextResponse.json({ error: "Thema nicht gefunden." }, { status: 404 })
   if (!topic.is_active) return NextResponse.json({ error: "Thema ist deaktiviert." }, { status: 400 })
+  // Halo für Marken: Marken messen nur nach Tracking 2.0 (Nachmessung auf der Score-Seite).
+  const { data: subject } = await supabase.from("persons").select("kind").eq("id", topic.person_id).maybeSingle()
+  if (subject?.kind === "brand") return NextResponse.json({ error: BRAND_LEGACY_ERROR, code: "BRAND_TRACKING_ONLY" }, { status: 409 })
 
   const service = createHaloServiceClient()
   const running = await activeJobId(service, topic.id)

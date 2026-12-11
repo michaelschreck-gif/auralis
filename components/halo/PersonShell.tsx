@@ -5,6 +5,9 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { HaloDark } from "./ui"
 import { HaloMark } from "./motion"
+import { BRAND_TEXTS } from "@/lib/i18n/brands"
+import type { Locale } from "@/lib/i18n/site"
+import type { SubjectKind } from "@/lib/supabase/halo.types"
 
 type NavItem = { href: string; label: string; icon: React.ReactNode }
 
@@ -52,6 +55,22 @@ function navFor(base: string, simple: boolean, tracking: boolean): NavItem[] {
   ]
 }
 
+/**
+ * Navigation einer Marke (Halo für Marken): nur Tracking 2.0 – Score, Prompts, Quellen,
+ * nächste Schritte, in bezahlten Tarifen Google, dazu die Umsetzung durch entrenous.
+ */
+function brandNav(base: string, simple: boolean, locale: Locale): NavItem[] {
+  const t = BRAND_TEXTS[locale].shell
+  return [
+    { href: base, label: t.score, icon: ICON_SCORE },
+    { href: `${base}/prompts`, label: t.prompts, icon: ICON_PROMPTS },
+    { href: `${base}/quellen`, label: t.sources, icon: ICON_SOURCES },
+    { href: `${base}/massnahmen`, label: t.steps, icon: ICON_STEPS },
+    ...(simple ? [] : [{ href: `${base}/google`, label: t.google, icon: icon("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.3-4.3") }]),
+    { href: `${base}/leistungen`, label: t.partner, icon: ICON_PARTNER },
+  ]
+}
+
 export default function PersonShell({
   personId,
   personName,
@@ -60,25 +79,35 @@ export default function PersonShell({
   isOwner,
   simple = false,
   tracking = false,
+  kind = "person",
+  locale = "de",
   children,
 }: {
   personId: string
   personName: string
   accountName: string
   /** Nur bei Team-Ownern gefüllt. */
-  teamPersons: { id: string; name: string }[]
+  teamPersons: { id: string; name: string; kind?: SubjectKind }[]
   /** Owner sehen den Link zum Konto (Name, API-Schlüssel). */
   isOwner: boolean
   /** Kostenloser Check: reduzierte Navigation. */
   simple?: boolean
   /** Halo Tracking 2.0: Seiten Prompts und Quellen. */
   tracking?: boolean
+  /** Halo für Marken: Marken haben eigene Navigation und Texte in der Sprache `locale`. */
+  kind?: SubjectKind
+  locale?: Locale
   children: React.ReactNode
 }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const base = `/p/${personId}`
-  const items = navFor(base, simple, tracking)
+  const isBrand = kind === "brand"
+  const items = isBrand ? brandNav(base, simple, locale) : navFor(base, simple, tracking)
+  // Texte der Rahmenleiste: Deutsch wie bisher, Marken in ihrer Sprache.
+  const s = isBrand ? BRAND_TEXTS[locale].shell : BRAND_TEXTS.de.shell
+  const eyebrow = isBrand ? s.eyebrow : "Person"
+  const switchAria = teamPersons.some(p => p.kind === "brand") ? s.switchAria : "Person wechseln"
   const settingsHref = `${base}/einstellungen`
 
   const isActive = (href: string) => (href === base ? pathname === base : pathname === href || pathname.startsWith(href + "/"))
@@ -98,13 +127,13 @@ export default function PersonShell({
               ← {accountName}
             </Link>
             <select
-              aria-label="Person wechseln"
+              aria-label={switchAria}
               value={personId}
               onChange={e => (window.location.href = `/p/${e.target.value}`)}
               className="mt-2 w-full rounded-lg bg-white/[0.04] border border-white/[0.12] text-sm text-white px-2 py-1.5 focus:outline-none focus:border-[#F7B49B]/60"
             >
               {teamPersons.map(p => (
-                <option key={p.id} value={p.id}>{p.name}</option>
+                <option key={p.id} value={p.id}>{p.kind === "brand" ? `◆ ${p.name}` : p.name}</option>
               ))}
             </select>
           </div>
@@ -112,7 +141,7 @@ export default function PersonShell({
           <div className="flex items-center gap-3 px-2">
             <HaloMark className="h-breathe w-7 shrink-0" />
             <div className="min-w-0">
-              <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-[#F7B49B]">Person</span>
+              <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-[#F7B49B]">{eyebrow}</span>
               <span className="block text-sm font-medium text-white mt-0.5 truncate">{personName}</span>
             </div>
           </div>
@@ -148,7 +177,7 @@ export default function PersonShell({
           }`}
         >
           {icon("M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z")}
-          Einstellungen
+          {s.settings}
         </Link>
         {isOwner && (
           <Link
@@ -160,13 +189,13 @@ export default function PersonShell({
             }`}
           >
             {icon("M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2")}
-            Konto
+            {s.account}
           </Link>
         )}
         <form action="/auth/signout" method="post">
           <button type="submit" className="w-full flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-[var(--h-side-text)] hover:text-white transition-colors">
             {icon("M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9")}
-            Abmelden
+            {s.logout}
           </button>
         </form>
       </div>
@@ -182,7 +211,7 @@ export default function PersonShell({
           type="button"
           onClick={() => setOpen(true)}
           className="text-white p-1.5 -mr-1.5"
-          aria-label="Menü öffnen"
+          aria-label={s.menuOpen}
           aria-expanded={open}
         >
           {icon("M3 6h18M3 12h18M3 18h18")}
@@ -191,7 +220,7 @@ export default function PersonShell({
 
       {open && (
         <div className="md:hidden fixed inset-0 z-40">
-          <button type="button" className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-label="Menü schließen" onClick={() => setOpen(false)} />
+          <button type="button" className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-label={s.menuClose} onClick={() => setOpen(false)} />
           <aside className="absolute inset-y-0 left-0 w-72 max-w-[85%] bg-[#081110] border-r border-white/[0.08] overflow-y-auto">{sidebar}</aside>
         </div>
       )}

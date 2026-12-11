@@ -17,7 +17,8 @@ export default async function QuellenPage({ params }: { params: Promise<{ id: st
   const ui = await trackingUi(db, id)
   if (!ui.enabled) notFound()
 
-  const data = await loadSourcesData(db, id)
+  const [data, { data: subject }] = await Promise.all([loadSourcesData(db, id), db.from("persons").select("kind").eq("id", id).maybeSingle()])
+  const brand = subject?.kind === "brand"
   const own = data.rows.filter(r => r.own)
   const groups = groupByKind(data.rows)
   const ownRate = data.answersTotal ? Math.round((data.answersWithOwn / data.answersTotal) * 100) : 0
@@ -26,7 +27,7 @@ export default async function QuellenPage({ params }: { params: Promise<{ id: st
     <PageHeader
       eyebrow="Quellen"
       title="Worauf sich die KI stützt"
-      text="Die Seiten, die ChatGPT, Gemini, Perplexity und Claude in ihren Antworten zitieren. Deine eigenen Quellen sind markiert; die fremden zeigen, wo du vorkommen müsstest."
+      text={`Die Seiten, die ChatGPT, Gemini, Perplexity und Claude in ihren Antworten zitieren. Deine eigenen Quellen sind markiert; die fremden zeigen, wo du vorkommen müsstest.${brand ? " Bewertungsportale stehen in einer eigenen Gruppe." : ""}`}
     />
   )
 
@@ -35,7 +36,9 @@ export default async function QuellenPage({ params }: { params: Promise<{ id: st
       <div>
         <h2 className="text-sm font-semibold text-[var(--h-text)]">Eigene Quellen fehlen</h2>
         <p className="text-sm text-[var(--h-muted)] mt-1 max-w-2xl">
-          Ohne Website und LinkedIn-Profil kann Halo nicht erkennen, ob die KI dich als Quelle nutzt – Citations bleiben dann bei 0.
+          {brand
+            ? "Ohne Website und LinkedIn-Unternehmensseite kann Halo nicht erkennen, ob die KI deine Marke als Quelle nutzt – Citations bleiben dann bei 0."
+            : "Ohne Website und LinkedIn-Profil kann Halo nicht erkennen, ob die KI dich als Quelle nutzt – Citations bleiben dann bei 0."}
         </p>
       </div>
       <Link href={`/p/${id}/einstellungen`} className={`${secondaryBtn} shrink-0`}>Quellen eintragen</Link>

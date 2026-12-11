@@ -2,7 +2,8 @@
  * Wohin ein angemeldeter Nutzer gehört:
  *   kein Konto / Konto ohne Person   → /start (Assistent)
  *   Owner Team mit Personen          → /personen
- *   Owner Einzelkonto                → die Person
+ *   Owner Einzelkonto                → die Person; mit mehreren Messgegenständen
+ *                                      (Person und Marke, Halo für Marken) → /personen
  *   Mitglied                         → seine Person
  * Mit der Sitzung des Nutzers aufrufen.
  */
@@ -28,9 +29,9 @@ export async function homePath(db: HaloClient, userId: string): Promise<string> 
         .select("id")
         .eq("account_id", o.account_id)
         .order("created_at", { ascending: true })
-        .limit(1)
+        .limit(2)
       if (persons && persons.length > 0) {
-        return typeOf.get(o.account_id) === "team" ? "/personen" : `/p/${persons[0].id}`
+        return typeOf.get(o.account_id) === "team" || persons.length > 1 ? "/personen" : `/p/${persons[0].id}`
       }
     }
   }

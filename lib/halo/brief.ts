@@ -21,6 +21,10 @@ export type BriefPerson = {
   delta: number | null
   changes: Change[]
   action: { title: string; url: string } | null
+  /** Halo für Marken: Marken melden eine neue Messung (Tracking 2.0) statt Veränderungen. */
+  kind?: "person" | "brand"
+  /** Neue Messung seit dem letzten Brief (nur Marken). */
+  fresh?: boolean
 }
 
 export type BriefInput = {
@@ -35,6 +39,8 @@ export type BriefInput = {
 export type Brief = { subject: string; html: string; text: string }
 
 export const CHANGES_PER_PERSON = 3
+
+const NEW_MEASUREMENT = "Neue Messung: Score, Share of Voice und Prompts sind aktualisiert."
 
 /** Score zum Zeitpunkt `since` (letzter Punkt an oder vor dem Tag), null wenn es davor keinen gab. */
 export function scoreAt(history: HistoryPoint[], since: string): number | null {
@@ -71,7 +77,7 @@ function esc(s: string): string {
 export function buildBrief(input: BriefInput): Brief | null {
   const persons = input.persons.filter(p => p.score !== null)
   if (persons.length === 0) return null
-  const hasNews = persons.some(p => p.changes.length > 0 || (p.delta !== null && p.delta !== 0) || p.action)
+  const hasNews = persons.some(p => p.changes.length > 0 || (p.delta !== null && p.delta !== 0) || p.action || p.fresh)
   if (!hasNews) return null
 
   const changeCount = persons.reduce((n, p) => n + Math.min(p.changes.length, CHANGES_PER_PERSON), 0)
@@ -81,7 +87,8 @@ export function buildBrief(input: BriefInput): Brief | null {
     const delta = p.delta !== null && p.delta !== 0 ? ` (${signed(p.delta)})` : ""
     subject = input.self ? `Dein Halo Score: ${p.score}${delta}` : `Halo Score ${p.name}: ${p.score}${delta}`
   } else {
-    subject = `Halo-Wochenbrief: ${persons.length} Personen${changeCount ? `, ${changeCount} Veränderungen` : ""}`
+    const what = persons.every(p => p.kind === "brand") ? "Marken" : persons.some(p => p.kind === "brand") ? "Messungen" : "Personen"
+    subject = `Halo-Wochenbrief: ${persons.length} ${what}${changeCount ? `, ${changeCount} Veränderungen` : ""}`
   }
 
   const textParts: string[] = ["Dein Halo-Wochenbrief", ""]
@@ -96,7 +103,7 @@ export function buildBrief(input: BriefInput): Brief | null {
       textParts.push("", "Was sich verändert hat:")
       for (const c of top) textParts.push(`${c.tone === "good" ? "+" : "–"} ${c.text}`)
     } else {
-      textParts.push("Keine größeren Veränderungen seit der letzten Messung.")
+      textParts.push(p.fresh ? NEW_MEASUREMENT : "Keine größeren Veränderungen seit der letzten Messung.")
     }
     if (p.action) textParts.push("", `Dein nächster Schritt: ${p.action.title}`, p.action.url)
     textParts.push("", `Zur Übersicht: ${p.url}`, "")
@@ -117,7 +124,7 @@ export function buildBrief(input: BriefInput): Brief | null {
       c => `<li style="margin:6px 0;font-size:15px;color:#0E1916"><span style="display:inline-block;width:18px;font-weight:700;color:${c.tone === "good" ? "#1F6B3A" : "#C8431F"}">${c.tone === "good" ? "↑" : "↓"}</span>${esc(c.text)}</li>`,
     )
     .join("")}</ul>`
-      : `<p style="margin:16px 0 0;font-size:15px;color:#6B625A">Keine größeren Veränderungen seit der letzten Messung.</p>`
+      : `<p style="margin:16px 0 0;font-size:15px;color:#6B625A">${p.fresh ? NEW_MEASUREMENT : "Keine größeren Veränderungen seit der letzten Messung."}</p>`
   }
   ${
     p.action

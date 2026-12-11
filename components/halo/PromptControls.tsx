@@ -119,11 +119,20 @@ export function AddPromptForm({ personId, topicId, disabled }: { personId: strin
 }
 
 /** Halo Plus: Nachmessung von Hand (einmal im Monat). */
-export function ManualTrackingButton({ personId, topPrompts }: { personId: string; topPrompts: number }) {
+export function ManualTrackingButton({
+  personId,
+  topPrompts,
+  labels = { button: "Jetzt nachmessen", pending: "Startet …", started: "Nachmessung läuft. Die Ergebnisse erscheinen in einigen Minuten." },
+}: {
+  personId: string
+  topPrompts: number
+  /** Halo für Marken: Texte in der Sprache der Marken-Oberfläche. */
+  labels?: { button: string; pending: string; started: string }
+}) {
   const { pending, error, run } = useAction()
   const [started, setStarted] = useState(false)
   if (started) {
-    return <p className="text-sm text-[var(--h-good)]" role="status">Nachmessung läuft. Die Ergebnisse erscheinen in einigen Minuten.</p>
+    return <p className="text-sm text-[var(--h-good)]" role="status">{labels.started}</p>
   }
   return (
     <div>
@@ -134,7 +143,7 @@ export function ManualTrackingButton({ personId, topPrompts }: { personId: strin
         className={secondaryBtn}
         title={`Die ${topPrompts} wichtigsten Prompts bei ChatGPT, Gemini und Perplexity, einmal im Monat`}
       >
-        {pending ? "Startet …" : "Jetzt nachmessen"}
+        {pending ? labels.pending : labels.button}
       </button>
       {error && <p className="mt-2 text-xs text-[var(--h-error)]" role="status">{error}</p>}
     </div>

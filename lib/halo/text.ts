@@ -63,10 +63,17 @@ export type TextSegment = { text: string; match: boolean }
  * Erkennung im Analyzer.
  */
 export function highlightName(text: string, firstName: string, lastName: string): TextSegment[] {
-  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
   const parts = [`${firstName} ${lastName}`.trim()]
   if (lastName.trim().length >= 3) parts.push(lastName.trim())
-  const alternatives = parts.filter(Boolean).map(esc).join("|")
+  return highlightNames(text, parts)
+}
+
+/** Wie highlightName, aber mit beliebigen Namen (Marken: Markenname, Schreibweisen, Domain). */
+export function highlightNames(text: string, names: string[]): TextSegment[] {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  // Längere Namen zuerst, damit „Lumara Energie“ vor „Lumara“ greift.
+  const parts = names.map(n => n.trim()).filter(Boolean).sort((a, b) => b.length - a.length)
+  const alternatives = parts.map(esc).join("|")
   if (!alternatives) return [{ text, match: false }]
   const re = new RegExp(`(?<![\\p{L}\\p{N}])(${alternatives})(?![\\p{L}\\p{N}])`, "giu")
 

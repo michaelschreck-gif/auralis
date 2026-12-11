@@ -10,7 +10,7 @@
  * Reine Funktionen, keine Datenbank.
  */
 
-import type { FrequencyType, PlanType, SubjectKind } from "../supabase/halo.types"
+import type { AccountType, FrequencyType, PlanType, SubjectKind } from "../supabase/halo.types"
 
 export type PlanLimits = {
   label: string
@@ -102,9 +102,24 @@ export function nextManualAllowedAt(plan: PlanType, lastManualAt: string | null,
   return next > now ? next : null
 }
 
-/** Darf das Konto einen weiteren Messgegenstand dieser Art anlegen? `existing` = vorhandene dieser Art. */
-export function canAddSubject(plan: PlanType | null | undefined, kind: SubjectKind, existing: number): boolean {
+/**
+ * Höchstzahl je Art im Konto; null = keine Grenze. Ein Einzelkonto misst höchstens eine
+ * Person (weitere Personen gibt es nur im Team), Marken begrenzt nur der Tarif.
+ */
+export function subjectLimit(plan: PlanType | null | undefined, kind: SubjectKind, accountType: AccountType = "team"): number | null {
   const max = planLimits(plan).subjectsPerKind[kind]
+  if (kind === "person" && accountType === "individual") return max === null ? 1 : Math.min(max, 1)
+  return max
+}
+
+/** Darf das Konto einen weiteren Messgegenstand dieser Art anlegen? `existing` = vorhandene dieser Art. */
+export function canAddSubject(
+  plan: PlanType | null | undefined,
+  kind: SubjectKind,
+  existing: number,
+  accountType: AccountType = "team",
+): boolean {
+  const max = subjectLimit(plan, kind, accountType)
   return max === null || existing < max
 }
 

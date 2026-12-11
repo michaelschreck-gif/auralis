@@ -8,6 +8,7 @@ import RenameAccountForm from "@/components/halo/admin/RenameAccountForm"
 import PlanSelect from "@/components/halo/admin/PlanSelect"
 import { card, formatDate } from "@/components/halo/ui"
 import { subjectDisplayName } from "@/lib/halo/subject-names"
+import { brandMeasured } from "@/lib/halo/brand-db"
 
 export const dynamic = "force-dynamic"
 // „Messen“ startet Jobs per after() – bis zu 300 s.
@@ -25,7 +26,7 @@ export default async function AdminKonto({ params }: { params: Promise<{ id: str
   if (!account) notFound()
 
   const [{ data: persons }, { data: members }, { data: jobs }] = await Promise.all([
-    db.from("persons").select("id, first_name, last_name, kind, brand_name, context, market").eq("account_id", id).order("created_at", { ascending: true }),
+    db.from("persons").select("id, first_name, last_name, kind, brand_name, context, industry, market").eq("account_id", id).order("created_at", { ascending: true }),
     db.from("account_members").select("user_id, role, person_id").eq("account_id", id),
     db.from("jobs").select("id, person_id, status, error, created_at").order("created_at", { ascending: false }).limit(200),
   ])
@@ -35,6 +36,10 @@ export default async function AdminKonto({ params }: { params: Promise<{ id: str
     : { data: [] as { id: string; email: string | null }[] }
   const emailOf = new Map((users ?? []).map(u => [u.id, u.email ?? "–"]))
   const overviews = await Promise.all((persons ?? []).map(p => loadPersonOverview(db, p.id)))
+  // Halo für Marken: Marken messen nur nach neuer Methode, ihr Score steht in tracking_measurements.
+  const brandScores = new Map(
+    await Promise.all((persons ?? []).filter(p => p.kind === "brand").map(async p => [p.id, await brandMeasured(db, p.id)] as const)),
+  )
   const personIds = new Set((persons ?? []).map(p => p.id))
   const recentJobs = (jobs ?? []).filter(j => personIds.has(j.person_id)).slice(0, 10)
   // Halo Tracking 2.0: Modellkosten der letzten 30 Tage (model_calls; ohne Tabelle leer).
@@ -88,7 +93,7 @@ export default async function AdminKonto({ params }: { params: Promise<{ id: str
       </div>
 
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-[#0E1916]">Personen</h2>
+        <h2 className="text-sm font-semibold text-[#0E1916]">Personen und Marken</h2>
         {(persons ?? []).map((p, i) => {
           const o = overviews[i]
           const access = (members ?? []).filter(m => m.person_id === p.id).map(m => emailOf.get(m.user_id))
@@ -97,13 +102,18 @@ export default async function AdminKonto({ params }: { params: Promise<{ id: str
               <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                 <div>
                   <span className="font-medium text-[#0E1916]">{subjectDisplayName(p)}</span>
-                  <span className="block text-xs text-[#6B625A]">{[p.context, p.market.toUpperCase()].filter(Boolean).join(" · ")}</span>
+                  <span className={`ml-2 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider align-middle ${p.kind === "brand" ? "bg-[#FA5935]/10 text-[#C8431F]" : "bg-[#0E1916]/[0.06] text-[#6B625A]"}`}>
+                    {p.kind === "brand" ? "Marke" : "Person"}
+                  </span>
+                  <span className="block text-xs text-[#6B625A]">{[p.kind === "brand" ? p.industry : p.context, p.market.toUpperCase()].filter(Boolean).join(" · ")}</span>
                   <span className="block text-xs text-[#9A9089] mt-1">
-                    Halo Score {o.halo.score ?? "–"}{o.halo.band ? ` (${o.halo.band.label})` : ""} · {o.halo.modelsOk}/{o.halo.modelsTotal} Modelle · Stand {formatDate(o.halo.measuredAt)}
+                    {p.kind === "brand"
+                      ? `Halo Score (neue Methode) ${brandScores.get(p.id)?.score ?? "–"} · ${brandScores.get(p.id)?.done ? "gemessen" : "noch keine Messung"}`
+                      : <>Halo Score {o.halo.score ?? "–"}{o.halo.band ? ` (${o.halo.band.label})` : ""} · {o.halo.modelsOk}/{o.halo.modelsTotal} Modelle · Stand {formatDate(o.halo.measuredAt)}</>}
                   </span>
                   {access.length > 0 && <span className="block text-xs text-[#9A9089]">Eigener Zugang: {access.join(", ")}</span>}
                 </div>
-                <AdminButton action={measurePerson.bind(null, p.id)} label="Jetzt messen" />
+                {p.kind !== "brand" && <AdminButton action={measurePerson.bind(null, p.id)} label="Jetzt messen" />}
               </div>
               <ul className="mt-3 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">
                 {o.topics.map(t => (
