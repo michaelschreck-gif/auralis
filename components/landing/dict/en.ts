@@ -27,6 +27,7 @@ export const en: SiteDict = {
     menuOpen: "Open menu",
     menuClose: "Close menu",
     mainNav: "Main navigation",
+    brands: "For brands",
   },
   lang: {
     label: "Language",
@@ -42,6 +43,7 @@ export const en: SiteDict = {
     leadPost: ".",
     cta: "Start your free check",
     ctaSecondary: "Watch the live demo",
+    ctaBrands: "For brands",
     note: "Free · no credit card · data stored in the EU",
     scroll: "Scroll",
     scrollAria: "Continue to the story",
@@ -207,6 +209,7 @@ export const en: SiteDict = {
     signalText: "“Company named too”: how many AI answers that name a person also name their company.",
     demoCta: "See the demo",
     contactCta: "Book a call",
+    brandsCta: "Halo for brands",
   },
   pricing: {
     chapter: "Pricing",
@@ -236,6 +239,7 @@ export const en: SiteDict = {
       cta: "Request a quote",
     },
     note: "All prices exclude VAT – our offer is aimed at self-employed professionals and businesses. Cancel monthly or annually.",
+    brandsNote: "Halo Plus covers people and brands: the 100 prompts are shared across all measurements in your account.",
   },
   faq: {
     chapter: "Questions",
@@ -268,6 +272,7 @@ export const en: SiteDict = {
     story: "The story",
     score: "Halo Score",
     business: "For companies",
+    brands: "For brands",
     demo: "Live demo",
     pricing: "Pricing",
     api: "API docs",

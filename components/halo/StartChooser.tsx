@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { BRAND_TEXTS } from "@/lib/i18n/brands"
 import type { Locale } from "@/lib/i18n/site"
-import BrandWizard, { type WizardMarket } from "./BrandWizard"
+import BrandWizard, { type BrandPrefill, type WizardMarket } from "./BrandWizard"
 import StartWizard, { WizardShell } from "./StartWizard"
 import SubjectIcon from "./SubjectIcon"
 
@@ -21,6 +21,7 @@ export default function StartChooser({
   suggestions,
   maxTopics,
   teamAllowed,
+  prefill = null,
 }: {
   locale: Locale
   initialKind: "person" | "brand" | null
@@ -28,6 +29,8 @@ export default function StartChooser({
   suggestions: string[]
   maxTopics: number
   teamAllowed: boolean
+  /** Registrierung über /marken: Markenname, Kategorie, Region vorausgefüllt. */
+  prefill?: BrandPrefill | null
 }) {
   const t = BRAND_TEXTS[locale].kind
   const [kind, setKind] = useState<"person" | "brand" | null>(initialKind)
@@ -44,7 +47,8 @@ export default function StartChooser({
           locale={locale}
           markets={markets.map(m => ({ id: m.id, flag: m.flag, language: m.language }))}
           maxTopics={maxTopics}
-          defaultMarket={locale === "de" ? "dach" : "eu"}
+          defaultMarket={prefill?.market ?? (locale === "de" ? "dach" : "eu")}
+          prefill={prefill}
           onBack={back}
         />
       ) : (

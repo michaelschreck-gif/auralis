@@ -67,6 +67,22 @@ export type AuthTexts = {
     submitting: string
     haveAccount: string
     signIn: string
+    /** Halo für Marken (M3): Registrierung über /marken (?kind=brand). */
+    brand: {
+      eyebrow: string
+      titleBefore: string
+      titleEm: string
+      lead: string
+      brandName: string
+      brandPlaceholder: string
+      topic: string
+      topicPlaceholder: string
+      topicHelp: string
+      suggestions: string[]
+      missing: string
+      sentAfter: string
+      submit: string
+    }
   }
 }
 
@@ -134,6 +150,21 @@ export const AUTH_TEXTS: Record<Locale, AuthTexts> = {
       submitting: "Wird gesendet …",
       haveAccount: "Schon ein Konto?",
       signIn: "Anmelden",
+      brand: {
+        eyebrow: "GEO-Check für Marken · kostenlos",
+        titleBefore: "Was sagt die KI über ",
+        titleEm: "deine Marke?",
+        lead: "Markenname, Kategorie, E-Mail – danach wählst du Region und Wettbewerber, und Halo misst ChatGPT, Gemini und Perplexity. Kein Passwort, keine Kreditkarte.",
+        brandName: "Markenname",
+        brandPlaceholder: "z. B. Lumara Energie",
+        topic: "Kategorie",
+        topicPlaceholder: "z. B. Ökostrom",
+        topicHelp: "Wofür soll deine Marke empfohlen werden?",
+        suggestions: ["Ökostrom", "Steuerberatung", "CRM-Software", "Personalberatung"],
+        missing: "Bitte fülle Markenname, Kategorie und E-Mail aus.",
+        sentAfter: " einen Link geschickt. Ein Klick darauf, dann bestätigst du Region und Wettbewerber, und die Messung startet.",
+        submit: "GEO-Check starten →",
+      },
     },
   },
   en: {
@@ -199,6 +230,21 @@ export const AUTH_TEXTS: Record<Locale, AuthTexts> = {
       submitting: "Sending …",
       haveAccount: "Already have an account?",
       signIn: "Sign in",
+      brand: {
+        eyebrow: "GEO check for brands · free",
+        titleBefore: "What does AI say about ",
+        titleEm: "your brand?",
+        lead: "Brand name, category, email – then you choose region and competitors, and Halo measures ChatGPT, Gemini and Perplexity. No password, no credit card.",
+        brandName: "Brand name",
+        brandPlaceholder: "e.g. Lumara Energy",
+        topic: "Category",
+        topicPlaceholder: "e.g. green electricity",
+        topicHelp: "What should your brand be recommended for?",
+        suggestions: ["Green electricity", "Tax advice", "CRM software", "Recruitment"],
+        missing: "Please fill in brand name, category and email.",
+        sentAfter: ". Click it, confirm region and competitors, and the measurement starts.",
+        submit: "Start the GEO check →",
+      },
     },
   },
   fr: {
@@ -264,6 +310,21 @@ export const AUTH_TEXTS: Record<Locale, AuthTexts> = {
       submitting: "Envoi …",
       haveAccount: "Vous avez déjà un compte ?",
       signIn: "Se connecter",
+      brand: {
+        eyebrow: "GEO-Check pour les marques · gratuit",
+        titleBefore: "Que dit l’IA de ",
+        titleEm: "votre marque ?",
+        lead: "Nom de la marque, catégorie, e-mail – vous choisissez ensuite la région et les concurrents, et Halo mesure ChatGPT, Gemini et Perplexity. Sans mot de passe, sans carte bancaire.",
+        brandName: "Nom de la marque",
+        brandPlaceholder: "p. ex. Lumara Énergie",
+        topic: "Catégorie",
+        topicPlaceholder: "p. ex. électricité verte",
+        topicHelp: "Pour quoi votre marque doit-elle être recommandée ?",
+        suggestions: ["Électricité verte", "Expertise comptable", "Logiciel CRM", "Recrutement"],
+        missing: "Merci d’indiquer le nom de la marque, la catégorie et l’e-mail.",
+        sentAfter: ". Cliquez dessus, confirmez la région et les concurrents, et la mesure démarre.",
+        submit: "Lancer le GEO-Check →",
+      },
     },
   },
 }

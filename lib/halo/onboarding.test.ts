@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { accountNameFor, normalizeTopics, pendingCheckOf, safeNextPath, validateStartInput } from "./onboarding.ts"
+import { accountNameFor, normalizeTopics, pendingBrandOf, pendingCheckOf, safeNextPath, validateStartInput } from "./onboarding.ts"
 
 const valid = {
   accountType: "individual",
@@ -59,4 +59,12 @@ test("Schneller Check: pending_check aus den Auth-Metadaten", () => {
     { first_name: "Ada", last_name: "Lovelace", topic: "Künstliche Intelligenz", market: "eu", lang: "fr" },
   )
   assert.equal(pendingCheckOf({ pending_check: { first_name: "A", last_name: "B", topic: "T", market: "mars" } })?.market, "dach")
+})
+
+test("Registrierung über /marken: Marke statt Person in pending_check", () => {
+  const meta = { pending_check: { kind: "brand", brand_name: "  Lumara Energie ", topic: "Ökostrom", market: "uk", lang: "en" } }
+  assert.deepEqual(pendingBrandOf(meta), { brandName: "Lumara Energie", topic: "Ökostrom", market: "uk", lang: "en" })
+  assert.equal(pendingCheckOf(meta), null)
+  assert.equal(pendingBrandOf({ pending_check: { first_name: "A", last_name: "B", topic: "T" } }), null)
+  assert.equal(pendingBrandOf({ pending_check: { kind: "brand", brand_name: "", topic: "T" } }), null)
 })

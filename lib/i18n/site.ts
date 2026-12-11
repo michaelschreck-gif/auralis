@@ -33,6 +33,7 @@ export const SITE_ROUTES = {
   privacy: { de: "/legal/datenschutz", en: "/en/legal/privacy", fr: "/fr/legal/confidentialite" },
   terms: { de: "/legal/agb", en: "/en/legal/terms", fr: "/fr/legal/cgv" },
   demo: { de: "/demo", en: "/en/demo", fr: "/fr/demo" },
+  brands: { de: "/marken", en: "/en/brands", fr: "/fr/marques" },
 } as const satisfies Record<string, Record<Locale, string>>
 
 export type SiteRoute = keyof typeof SITE_ROUTES
@@ -57,8 +58,11 @@ export function routeOfPath(pathname: string): SiteRoute | null {
 }
 
 /** Link ins Tool (Registrierung, Login) mit Sprache für die Formulare. */
-export function toolHref(path: "/registrieren" | "/login", locale: Locale, base = ""): string {
-  return `${base}${path}${locale === DEFAULT_LOCALE ? "" : `?lang=${locale}`}`
+export function toolHref(path: "/registrieren" | "/login", locale: Locale, base = "", extra: Record<string, string> = {}): string {
+  const params = new URLSearchParams(extra)
+  if (locale !== DEFAULT_LOCALE) params.set("lang", locale)
+  const q = params.toString()
+  return `${base}${path}${q ? `?${q}` : ""}`
 }
 
 /** hreflang-Angaben für Next-Metadaten (alternates). */

@@ -25,7 +25,19 @@ export function brandsAllowAccount(config: BrandsConfig, accountId: string | nul
   return accountId !== null && config.accountIds.includes(accountId)
 }
 
+/**
+ * Webseite (Etappe M3): /marken, Links „Für Marken“ und der Marken-Pfad der Registrierung
+ * erscheinen erst, wenn der Schalter für alle Konten gilt (HALO_BRANDS=1 ohne Kontenliste).
+ */
+export function brandsPublic(config: BrandsConfig): boolean {
+  return config.enabled && config.accountIds === null
+}
+
 /** Kurzform für Server-Code: liest process.env. */
 export function brandsEnabledFor(accountId: string | null): boolean {
   return brandsAllowAccount(brandsConfig(process.env), accountId)
+}
+
+export function brandsLaunched(): boolean {
+  return brandsPublic(brandsConfig(process.env))
 }

@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useState } from "react"
 import { ease, seg, useScrollProgress } from "./hooks"
 import { siteHref, toolHref } from "@/lib/i18n/site"
-import { useT } from "./i18n"
+import { useBrands, useT } from "./i18n"
 import { LanguageSwitcher } from "./LanguageSwitcher"
 import { Arrow, Chapter, HaloMark, Reveal, SplitHeading, onSpotMove } from "./primitives"
 
@@ -103,6 +103,7 @@ export function Partner() {
 
 export function Business() {
   const t = useT()
+  const brands = useBrands()
   const b = t.business
   return (
     <section id="unternehmen" className="relative scroll-mt-20 py-20 sm:py-28" aria-label={b.aria}>
@@ -140,7 +141,12 @@ export function Business() {
               {b.signalText}
             </p>
             <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
-              <Link href={siteHref("demo", t.locale)} className="lx-btn lx-btn--primary">
+              {brands && (
+                <Link href={siteHref("brands", t.locale)} className="lx-btn lx-btn--primary">
+                  {b.brandsCta} <Arrow />
+                </Link>
+              )}
+              <Link href={siteHref("demo", t.locale)} className={`lx-btn ${brands ? "lx-btn--ghost" : "lx-btn--primary"}`}>
                 {b.demoCta} <Arrow />
               </Link>
               <Link href={siteHref("contact", t.locale)} className="lx-btn lx-btn--ghost">
@@ -197,6 +203,7 @@ function PlanCard({ plan, recommended, perMonth }: { plan: Plan; recommended: st
 
 export function Pricing() {
   const t = useT()
+  const brands = useBrands()
   const pr = t.pricing
   const PLANS: Plan[] = PLAN_BASE.map((b, i) => ({
     name: b.name,
@@ -221,6 +228,7 @@ export function Pricing() {
           </div>
           <Reveal delay={150}>
             <p className="lx-lead max-w-[440px] lg:ml-auto">{pr.lead}</p>
+            {brands && <p className="mt-4 max-w-[440px] text-[14px] leading-relaxed text-[var(--lx-peach)] lg:ml-auto">{pr.brandsNote}</p>}
           </Reveal>
         </div>
 
@@ -355,12 +363,20 @@ export function Finale() {
 
 /* ─────────────── Footer ─────────────── */
 
-export function Footer() {
+/** `anchorBase`: Seite, auf der die Abschnitte liegen (auf /marken die Startseite). */
+export function Footer({ anchorBase = "" }: { anchorBase?: string }) {
   const t = useT()
+  const brands = useBrands()
   const ft = t.footer
   const loc = t.locale
+  const a = (hash: string) => `${anchorBase}${hash}`
+  const product: [string, string][] = [
+    [ft.story, a("#geschichte")], [ft.score, a("#score")], [ft.business, a("#unternehmen")],
+    ...(brands ? [[ft.brands, siteHref("brands", loc)] as [string, string]] : []),
+    [ft.demo, siteHref("demo", loc)], [ft.pricing, a("#preise")], [ft.api, "/docs/api"],
+  ]
   const cols: [string, [string, string][]][] = [
-    [ft.product, [[ft.story, "#geschichte"], [ft.score, "#score"], [ft.business, "#unternehmen"], [ft.demo, siteHref("demo", t.locale)], [ft.pricing, "#preise"], [ft.api, "/docs/api"]]],
+    [ft.product, product],
     [ft.company, [[ft.contact, siteHref("contact", loc)], [ft.waitlist, siteHref("waitlist", loc)]]],
     [ft.legal, [[ft.imprint, siteHref("imprint", loc)], [ft.privacy, siteHref("privacy", loc)], [ft.terms, siteHref("terms", loc)]]],
   ]

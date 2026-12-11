@@ -8,6 +8,7 @@ import { bandFor } from "@/lib/halo/score"
 import ScoreRing from "./ScoreRing"
 
 export type WizardMarket = { id: string; flag: string; language: "de" | "en" }
+export type BrandPrefill = { brandName: string; topics: string[]; market: string }
 
 const inputCls =
   "w-full bg-[var(--h-input)] border border-[var(--h-line)] rounded-xl px-4 py-3 text-sm text-[var(--h-text)] placeholder-[var(--h-dim)] focus:outline-none focus:border-[#FA5935] focus:ring-1 focus:ring-[#FA5935]/20 transition-colors"
@@ -45,6 +46,7 @@ export default function BrandWizard({
   mode = "start",
   defaultMarket = "dach",
   onBack,
+  prefill = null,
 }: {
   locale: Locale
   markets: WizardMarket[]
@@ -53,17 +55,19 @@ export default function BrandWizard({
   defaultMarket?: string
   /** Zurück zur Auswahl Person/Marke. */
   onBack?: () => void
+  /** Angaben aus der Registrierung über /marken. */
+  prefill?: BrandPrefill | null
 }) {
   const t = BRAND_TEXTS[locale]
   const w = t.wizard
   const [step, setStep] = useState(0)
-  const [brandName, setBrandName] = useState("")
+  const [brandName, setBrandName] = useState(prefill?.brandName ?? "")
   const [aliases, setAliases] = useState("")
   const [websiteUrl, setWebsiteUrl] = useState("")
   const [linkedinUrl, setLinkedinUrl] = useState("")
   const [industry, setIndustry] = useState("")
   const [market, setMarket] = useState(defaultMarket)
-  const [topics, setTopics] = useState<string[]>([])
+  const [topics, setTopics] = useState<string[]>(prefill?.topics.slice(0, maxTopics) ?? [])
   const [topicDraft, setTopicDraft] = useState("")
   const [competitors, setCompetitors] = useState<string[]>([])
   const [competitorDraft, setCompetitorDraft] = useState("")
