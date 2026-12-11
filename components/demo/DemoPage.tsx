@@ -6,6 +6,7 @@ import "@/components/landing/landing.css"
 import { LanguageSwitcher } from "@/components/landing/LanguageSwitcher"
 import { siteHref, toolHref, type Locale } from "@/lib/i18n/site"
 import { COMPANY, COMPANY_SHORT, DEMO_TEXTS, PERSONS, type DemoPerson } from "./texts"
+import { BRAND_DEMO, BRAND_DEMO_TEXTS, type BrandDemoTexts } from "./brand-texts"
 
 /** Ring für einen Score 0–100 (ohne Abhängigkeit vom Tool-Design). */
 function Ring({ value, size = 132, label }: { value: number; size?: number; label?: string }) {
@@ -56,8 +57,14 @@ function Metric({ label, value, hint }: { label: string; value: string; hint: st
   )
 }
 
-export function DemoPage({ locale }: { locale: Locale }) {
+/**
+ * `brands` (HALO_BRANDS für alle Konten): zusätzlich die Marken-Ansicht von Lumara Energie mit
+ * Share of Voice; `initialView` "brand" kommt von /marken (?view=brand).
+ */
+export function DemoPage({ locale, brands = false, initialView = "people" }: { locale: Locale; brands?: boolean; initialView?: "people" | "brand" }) {
   const t = DEMO_TEXTS[locale]
+  const b = BRAND_DEMO_TEXTS[locale]
+  const [view, setView] = useState<"people" | "brand">(brands ? initialView : "people")
   const [step, setStep] = useState(0)
   const [personId, setPersonId] = useState(PERSONS[0].id)
   const p = PERSONS.find(x => x.id === personId) ?? PERSONS[0]
@@ -90,10 +97,29 @@ export function DemoPage({ locale }: { locale: Locale }) {
         <div className="mt-10 grid gap-6 lg:grid-cols-[1.1fr_1fr] lg:items-end">
           <div>
             <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--lx-coral)]">{t.eyebrow}</span>
-            <h1 className="lx-display mt-4 text-[clamp(2.2rem,4.6vw,4rem)]">{t.title}</h1>
+            <h1 className="lx-display mt-4 text-[clamp(2.2rem,4.6vw,4rem)]">{view === "brand" ? b.title : t.title}</h1>
           </div>
-          <p className="lx-lead max-w-[520px] lg:ml-auto">{t.lead}</p>
+          <p className="lx-lead max-w-[520px] lg:ml-auto">{view === "brand" ? b.lead : t.lead}</p>
         </div>
+
+        {brands && (
+          <div className="mt-8 inline-flex rounded-full border border-[var(--lx-line)] p-1" role="tablist" aria-label={COMPANY}>
+            {(["people", "brand"] as const).map(v => (
+              <button
+                key={v}
+                type="button"
+                role="tab"
+                aria-selected={view === v}
+                onClick={() => setView(v)}
+                className={`rounded-full px-4 py-1.5 text-[13px] transition-colors ${view === v ? "bg-[#fa5935] text-white" : "text-[var(--lx-muted)] hover:text-white"}`}
+              >
+                {v === "brand" ? b.tabBrand : b.tabPeople}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {view === "brand" ? <BrandView b={b} locale={locale} /> : (<>
 
         {/* Schritte */}
         <ol className="mt-10 grid grid-cols-2 gap-2 md:grid-cols-4" aria-label={t.title}>
@@ -221,13 +247,19 @@ export function DemoPage({ locale }: { locale: Locale }) {
           </div>
         </section>
 
+        </>)}
+
         <section className="mt-10 flex flex-col gap-5 rounded-[27px] border border-[var(--lx-coral)]/30 bg-[#fa5935]/[0.06] p-6 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <h2 className="lx-display text-[1.8rem]">{t.ctaTitle}</h2>
-            <p className="mt-2 max-w-[560px] text-[14px] leading-relaxed text-[var(--lx-muted)]">{t.ctaText}</p>
+            <h2 className="lx-display text-[1.8rem]">{view === "brand" ? b.ctaTitle : t.ctaTitle}</h2>
+            <p className="mt-2 max-w-[560px] text-[14px] leading-relaxed text-[var(--lx-muted)]">{view === "brand" ? b.ctaText : t.ctaText}</p>
           </div>
           <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
-            <Link href={toolHref("/registrieren", locale)} className="lx-btn lx-btn--primary">{t.ctaCheck} →</Link>
+            {view === "brand" ? (
+              <Link href={toolHref("/registrieren", locale, "", { kind: "brand" })} className="lx-btn lx-btn--primary">{b.ctaCheck} →</Link>
+            ) : (
+              <Link href={toolHref("/registrieren", locale)} className="lx-btn lx-btn--primary">{t.ctaCheck} →</Link>
+            )}
             <Link href={siteHref("contact", locale)} className="lx-btn lx-btn--ghost">{t.ctaContact} →</Link>
           </div>
         </section>
@@ -280,6 +312,109 @@ function Delta({ label, from, to, t, unit = "" }: { label: string; from: number;
         <span className="rounded-full bg-[#8caaab]/20 px-2 py-0.5 text-[11px] font-semibold text-[#bcd3d3]">+{to - from}</span>
       </div>
       <div className="mt-1 text-[11px] text-[var(--lx-dim)]">{t.before} → {t.after}</div>
+    </div>
+  )
+}
+
+/** Marken-Ansicht: Score, Säulen, Share of Voice, Quellen, Ambassadors und nächste Schritte (fiktiv). */
+function BrandView({ b, locale }: { b: BrandDemoTexts; locale: Locale }) {
+  const total = BRAND_DEMO.sov.reduce((a, x) => a + x.mentions, 0)
+  const max = Math.max(...BRAND_DEMO.sov.map(x => x.mentions))
+  const pillars: [string, number, "coral" | "sage" | "dim"][] = [
+    [b.pillars.mentions, BRAND_DEMO.pillars.mentions, "coral"],
+    [b.pillars.citations, BRAND_DEMO.pillars.citations, "sage"],
+    [b.pillars.sentiment, BRAND_DEMO.pillars.sentiment, "dim"],
+  ]
+  return (
+    <div className="mt-6 space-y-4">
+      <section className="lx-glass rounded-[27px] p-6 sm:p-8">
+        <div className="text-[12px] text-[var(--lx-dim)]">
+          {b.category}: <span className="text-[var(--lx-muted)]">{BRAND_DEMO.topic[locale]}</span> · {COMPANY}
+        </div>
+        <div className="mt-6 grid gap-8 md:grid-cols-[auto_1fr] md:items-center">
+          <div className="flex items-center gap-5">
+            <Ring value={BRAND_DEMO.score} label="Halo Score" />
+            <div className="text-[17px] font-medium text-[var(--lx-text)]">{COMPANY_SHORT}</div>
+          </div>
+          <ul className="space-y-3">
+            {pillars.map(([label, v, tone]) => (
+              <li key={label} className="grid grid-cols-[6.5rem_1fr_2.5rem] items-center gap-3 text-[13px]">
+                <span className="text-[var(--lx-muted)]">{label}</span>
+                <Bar value={v} tone={tone} />
+                <span className="text-right tabular-nums text-[var(--lx-text)]">{v}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="lx-glass rounded-[27px] p-6 sm:p-8">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-[15px] font-medium text-[var(--lx-text)]">{b.sovTitle}</h2>
+            <span className="lx-display text-[2rem] !leading-none tabular-nums text-[var(--lx-text)]">{Math.round((BRAND_DEMO.sov[0].mentions / total) * 100)} %</span>
+          </div>
+          <p className="mt-1 text-[12.5px] text-[var(--lx-dim)]">{b.sovHint}</p>
+          <ul className="mt-5 space-y-3">
+            {BRAND_DEMO.sov.map(x => {
+              const own = "own" in x
+              return (
+                <li key={x.name}>
+                  <div className="flex items-center justify-between gap-3 text-[13px]">
+                    <span className={own ? "font-medium text-[var(--lx-text)]" : "text-[var(--lx-muted)]"}>{x.name}</span>
+                    <span className="tabular-nums text-[var(--lx-dim)]">{b.mentions(x.mentions)} · {Math.round((x.mentions / total) * 100)} %</span>
+                  </div>
+                  <div className="mt-1.5">
+                    <Bar value={Math.round((x.mentions / max) * 100)} tone={own ? "coral" : "sage"} />
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+
+        <section className="lx-glass rounded-[27px] p-6 sm:p-8">
+          <h2 className="text-[15px] font-medium text-[var(--lx-text)]">{b.sourcesTitle}</h2>
+          <ul className="mt-5 space-y-3">
+            {BRAND_DEMO.sources.map(src => (
+              <li key={src.domain} className="flex items-center justify-between gap-3 text-[13px]">
+                <span className="min-w-0 truncate text-[var(--lx-text)]">{src.domain}</span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className={`rounded-full px-2 py-0.5 text-[10.5px] ${src.kind === "own" ? "bg-[#fa5935]/20 text-[var(--lx-peach)]" : "border border-[var(--lx-line)] text-[var(--lx-muted)]"}`}>{b.sourceKinds[src.kind]}</span>
+                  <span className="tabular-nums text-[var(--lx-dim)]">{b.answers(src.answers)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <h2 className="mt-8 text-[15px] font-medium text-[var(--lx-text)]">{b.ambassadorsTitle}</h2>
+          <p className="mt-1 text-[12.5px] text-[var(--lx-dim)]">{b.ambassadorsHint}</p>
+          <ul className="mt-4 space-y-3">
+            {PERSONS.map(x => (
+              <li key={x.id} className="grid grid-cols-[minmax(0,9rem)_1fr_3rem] items-center gap-3 text-[13px]">
+                <span className="truncate text-[var(--lx-muted)]">{x.name}</span>
+                <Bar value={x.withCompany[0]} tone={x.withCompany[0] >= 50 ? "sage" : "coral"} />
+                <span className="text-right tabular-nums text-[var(--lx-text)]">{x.withCompany[0]} %</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      <section className="lx-glass rounded-[27px] p-6 sm:p-8">
+        <h2 className="lx-display text-[1.8rem]">{b.stepsTitle}</h2>
+        <ol className="mt-5 space-y-3">
+          {b.steps.map((st, i) => (
+            <li key={st.t} className="flex gap-4 rounded-2xl border border-[var(--lx-line)] p-5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#fa5935]/20 text-[13px] font-semibold text-[var(--lx-peach)]">{i + 1}</span>
+              <div className="min-w-0">
+                <h3 className="text-[15px] font-medium text-[var(--lx-text)]">{st.t}</h3>
+                <p className="mt-1.5 text-[13.5px] leading-relaxed text-[var(--lx-muted)]">{st.d}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
     </div>
   )
 }

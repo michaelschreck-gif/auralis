@@ -38,10 +38,10 @@ function ScrollProgress() {
   return <div ref={ref} className="lx-progress" style={{ transform: "scaleX(0)" }} aria-hidden="true" />
 }
 
-export function Landing({ locale = "de", toolHref, isLoggedIn }: { locale?: Locale; toolHref: string; isLoggedIn: boolean }) {
+export function Landing({ locale = "de", toolHref, isLoggedIn, brands = false }: { locale?: Locale; toolHref: string; isLoggedIn: boolean; brands?: boolean }) {
   const signupHref = toolLink("/registrieren", locale)
   return (
-    <SiteDictProvider locale={locale}>
+    <SiteDictProvider locale={locale} brands={brands}>
       <div className="lx min-h-screen" lang={locale}>
         <ScrollProgress />
         <div className="lx-grain" aria-hidden="true" />

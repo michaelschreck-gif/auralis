@@ -98,7 +98,13 @@ export async function completeBrandStart(raw: Record<string, unknown>): Promise<
     after(() => notifyNewLead(user.id, { firstName: "Marke:", lastName: input.brandName, context: input.industry ?? "", topics: input.topics }))
   }
 
-  return createBrand(db, accountId, input, limits.frequency)
+  const res = await createBrand(db, accountId, input, limits.frequency)
+  // Angaben aus der Registrierung über /marken nicht erneut verwenden. Über die Admin-API,
+  // nicht db.auth.updateUser: Das schreibt Sitzungs-Cookies (siehe completeQuickStart).
+  if (res.ok) {
+    await createHaloServiceClient().auth.admin.updateUserById(user.id, { user_metadata: { pending_check: null } }).catch(() => undefined)
+  }
+  return res
 }
 
 /** „+ Marke“ in einem bestehenden Konto (Owner), mit Tarifgrenze je Art. */

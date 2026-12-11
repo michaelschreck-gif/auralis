@@ -3,7 +3,8 @@ import { createHaloServerClient } from "@/lib/supabase/halo"
 import { homePath } from "@/lib/halo/home"
 import { planOfOwner } from "@/lib/halo/plan-db"
 import { planLimits } from "@/lib/halo/plans"
-import { TOPIC_SUGGESTIONS, pendingCheckOf } from "@/lib/halo/onboarding"
+import { TOPIC_SUGGESTIONS, pendingBrandOf, pendingCheckOf } from "@/lib/halo/onboarding"
+import { isLocale } from "@/lib/i18n/site"
 import { MARKET_LIST } from "@/lib/auralis/markets"
 import StartWizard from "@/components/halo/StartWizard"
 import StartChooser from "@/components/halo/StartChooser"
@@ -21,9 +22,13 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const { data: { user } } = await db.auth.getUser()
   if (!user) redirect("/login")
 
-  // Bereits eingerichtet (Konto mit Person oder Mitglied) → dorthin.
+  const { kind } = await searchParams
+  const { data: owned } = await db.from("account_members").select("account_id").eq("user_id", user.id).eq("role", "owner").limit(1)
+  const brands = brandsEnabledFor(owned?.[0]?.account_id ?? null)
+
+  // Bereits eingerichtet (Konto mit Person oder Mitglied) → dorthin; über /marken (?kind=brand) zu „+ Marke“.
   const home = await homePath(db, user.id)
-  if (home !== "/start") redirect(home)
+  if (home !== "/start") redirect(kind === "brand" && brands && owned?.length ? "/personen/neu?kind=brand" : home)
 
   // Neue Konten starten im kostenlosen Check (plan free).
   const limits = planLimits(await planOfOwner(db, user.id))
@@ -33,13 +38,14 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const markets = MARKET_LIST.map(m => ({ id: m.id, label: m.label, flag: m.flag, language: m.language }))
 
   // Halo für Marken (HALO_BRANDS): erst „Wen willst du messen?“, ?kind=brand springt direkt zur Marke.
-  const { data: owned } = await db.from("account_members").select("account_id").eq("user_id", user.id).eq("role", "owner").limit(1)
-  if (!pending && brandsEnabledFor(owned?.[0]?.account_id ?? null)) {
-    const { kind } = await searchParams
+  // Registrierung über /marken: Markenname und Kategorie füllen den Assistenten vor.
+  const pendingBrand = pendingBrandOf(user.user_metadata)
+  if (!pending && brands) {
     return (
       <StartChooser
-        locale={await toolLocale()}
-        initialKind={kind === "brand" ? "brand" : kind === "person" ? "person" : null}
+        locale={pendingBrand && isLocale(pendingBrand.lang) ? pendingBrand.lang : await toolLocale()}
+        initialKind={pendingBrand || kind === "brand" ? "brand" : kind === "person" ? "person" : null}
+        prefill={pendingBrand ? { brandName: pendingBrand.brandName, topics: [pendingBrand.topic], market: pendingBrand.market } : null}
         markets={markets}
         suggestions={TOPIC_SUGGESTIONS}
         maxTopics={limits.topicsPerPerson}

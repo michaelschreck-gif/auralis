@@ -3,14 +3,29 @@
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 import { useReducedMotion, useScrollProgress } from "./hooks"
-import { useT } from "./i18n"
+import { useBrands, useT } from "./i18n"
 import { LanguageMenu, LanguagePills, LanguageSwitcher } from "./LanguageSwitcher"
 import { Arrow, HaloMark, SplitHeading } from "./primitives"
 import { siteHref } from "@/lib/i18n/site"
 
-export function Nav({ toolHref, signupHref, isLoggedIn }: { toolHref: string; signupHref: string; isLoggedIn: boolean }) {
+export function Nav({
+  toolHref,
+  signupHref,
+  isLoggedIn,
+  items,
+  homeHref = "#top",
+}: {
+  toolHref: string
+  signupHref: string
+  isLoggedIn: boolean
+  /** Eigene Punkte (z. B. auf /marken); sonst die der Startseite. */
+  items?: { href: string; label: string; highlight?: boolean }[]
+  homeHref?: string
+}) {
   const t = useT()
-  const NAV = t.nav.items
+  const brands = useBrands()
+  // Halo für Marken: „Für Marken“ nach der Live-Demo.
+  const NAV = items ?? (brands ? [t.nav.items[0], { href: siteHref("brands", t.locale), label: t.nav.brands }, ...t.nav.items.slice(1)] : t.nav.items)
   const [scrolled, setScrolled] = useState(false)
   const [hidden, setHidden] = useState(false)
   const [open, setOpen] = useState(false)
@@ -47,7 +62,7 @@ export function Nav({ toolHref, signupHref, isLoggedIn }: { toolHref: string; si
     <>
       <header className={`lx-nav ${scrolled ? "is-scrolled" : ""} ${hidden && !open ? "is-hidden" : ""}`}>
         <nav className="mx-auto flex h-[72px] max-w-[1320px] items-center justify-between px-5 sm:px-8" aria-label={t.nav.mainNav}>
-          <a href="#top" className="flex shrink-0 items-center" aria-label={t.nav.homeAria}>
+          <a href={homeHref} className="flex shrink-0 items-center" aria-label={t.nav.homeAria}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/combinationmark-white.svg" alt="DigitalHalo" className="h-[22px] w-auto" />
           </a>
@@ -126,6 +141,7 @@ function LiveDot() {
 
 export function Hero({ signupHref }: { signupHref: string }) {
   const t = useT()
+  const brands = useBrands()
   const [ready, setReady] = useState(false)
   const [ref, scrollP] = useScrollProgress<HTMLElement>("leave")
   const reduced = useReducedMotion()
@@ -208,7 +224,7 @@ export function Hero({ signupHref }: { signupHref: string }) {
             {t.hero.leadPost}
           </p>
 
-          <div className={`lx-reveal mt-9 flex flex-col gap-3 sm:flex-row sm:items-center ${ready ? "is-in" : ""}`} style={{ "--d": "850ms" } as React.CSSProperties}>
+          <div className={`lx-reveal mt-9 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center ${ready ? "is-in" : ""}`} style={{ "--d": "850ms" } as React.CSSProperties}>
             <Link href={signupHref} className="lx-btn lx-btn--primary">
               {t.hero.cta} <Arrow />
             </Link>
@@ -216,6 +232,11 @@ export function Hero({ signupHref }: { signupHref: string }) {
               <LiveDot />
               {t.hero.ctaSecondary} <Arrow />
             </Link>
+            {brands && (
+              <Link href={siteHref("brands", t.locale)} className="lx-btn lx-btn--ghost">
+                {t.hero.ctaBrands} <Arrow />
+              </Link>
+            )}
           </div>
           <p className={`lx-reveal mt-5 text-xs text-[var(--lx-dim)] ${ready ? "is-in" : ""}`} style={{ "--d": "1000ms" } as React.CSSProperties}>
             {t.hero.note}

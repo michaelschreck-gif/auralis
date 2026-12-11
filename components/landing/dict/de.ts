@@ -27,6 +27,7 @@ export const de: SiteDict = {
     menuOpen: "Menü öffnen",
     menuClose: "Menü schließen",
     mainNav: "Hauptnavigation",
+    brands: "Für Marken",
   },
   lang: {
     label: "Sprache",
@@ -42,6 +43,7 @@ export const de: SiteDict = {
     leadPost: ".",
     cta: "Kostenlosen Check starten",
     ctaSecondary: "Live-Demo ansehen",
+    ctaBrands: "Für Marken",
     note: "Kostenlos · keine Kreditkarte · Daten in der EU",
     scroll: "Scrollen",
     scrollAria: "Weiter zur Geschichte",
@@ -207,6 +209,7 @@ export const de: SiteDict = {
     signalText: "„Unternehmen mitgenannt“: In wie vielen KI-Antworten, die eine Person nennen, auch ihr Unternehmen steht.",
     demoCta: "Demo ansehen",
     contactCta: "Gespräch vereinbaren",
+    brandsCta: "Halo für Marken",
   },
   pricing: {
     chapter: "Preise",
@@ -236,6 +239,7 @@ export const de: SiteDict = {
       cta: "Angebot anfragen",
     },
     note: "Alle Preise netto zzgl. MwSt. – das Angebot richtet sich an Selbstständige und Unternehmen. Monatlich bzw. jährlich kündbar.",
+    brandsNote: "Halo Plus gilt für Personen und Marken: Die 100 Prompts teilen sich alle Messungen deines Kontos.",
   },
   faq: {
     chapter: "Fragen",
@@ -268,6 +272,7 @@ export const de: SiteDict = {
     story: "Die Geschichte",
     score: "Halo Score",
     business: "Für Unternehmen",
+    brands: "Für Marken",
     demo: "Live-Demo",
     pricing: "Preise",
     api: "API-Doku",

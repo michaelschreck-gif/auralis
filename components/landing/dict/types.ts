@@ -21,6 +21,8 @@ export type SiteDict = {
     menuOpen: string
     menuClose: string
     mainNav: string
+    /** Halo für Marken (M3): Navigationspunkt zu /marken, nur mit HALO_BRANDS. */
+    brands: string
   }
   lang: { label: string; suggest: string; suggestCta: string; dismiss: string }
   hero: {
@@ -30,6 +32,7 @@ export type SiteDict = {
     leadPost: string
     cta: string
     ctaSecondary: string
+    ctaBrands: string
     note: string
     scroll: string
     scrollAria: string
@@ -99,6 +102,7 @@ export type SiteDict = {
     signalText: string
     demoCta: string
     contactCta: string
+    brandsCta: string
   }
   pricing: {
     chapter: string
@@ -110,6 +114,8 @@ export type SiteDict = {
     plans: { sub: string; feats: string[]; cta: string; unit?: string; yearly?: string }[]
     agency: { title: string; from: string; text: string; cta: string }
     note: string
+    /** Satz zu Personen und Marken, nur mit HALO_BRANDS. */
+    brandsNote: string
   }
   faq: { chapter: string; headingPre: string; headingEm: string; more: string; write: string; items: { q: string; a: string }[] }
   finale: { aria: string; eyebrow: string; heading: Part[]; lead: string; cta: string }
@@ -121,6 +127,7 @@ export type SiteDict = {
     story: string
     score: string
     business: string
+    brands: string
     demo: string
     pricing: string
     api: string

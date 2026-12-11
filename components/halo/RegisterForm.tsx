@@ -16,10 +16,14 @@ const clean = (s: string) => s.replace(/\s+/g, " ").trim()
  * Schneller Check: Name, Thema, E-Mail. Kein Passwort – Supabase schickt einen Login-Link.
  * Die Angaben liegen bis zum ersten Login in den Auth-Metadaten (`pending_check`);
  * /start legt damit Konto, Person und Thema an und startet die Messung (StartWizard autoStart).
+ * Halo für Marken (`kind` "brand", über /marken): Markenname, Kategorie, E-Mail; /start?kind=brand
+ * füllt den Marken-Assistenten damit vor (Region und Wettbewerber bestätigt der Nutzer dort).
  */
-export default function RegisterForm({ open, locale = "de" }: { open: boolean; locale?: Locale }) {
+export default function RegisterForm({ open, locale = "de", kind = "person" }: { open: boolean; locale?: Locale; kind?: "person" | "brand" }) {
   const t = AUTH_TEXTS[locale]
-  const r = t.register
+  const isBrand = kind === "brand"
+  // Marken-Pfad: eigene Überschriften und Felder, sonst dieselben Texte.
+  const r = isBrand ? { ...t.register, ...t.register.brand } : t.register
   const [firstName, setFirstName] = useState("")
   const [lastName, setLastName] = useState("")
   const [topic, setTopic] = useState("")
@@ -32,7 +36,7 @@ export default function RegisterForm({ open, locale = "de" }: { open: boolean; l
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     const f = clean(firstName), l = clean(lastName), tp = clean(topic), em = email.trim()
-    if (!f || !l || !tp || !em) return setError(r.missing)
+    if (!f || (!isBrand && !l) || !tp || !em) return setError(r.missing)
     setLoading(true)
     setError(null)
 
@@ -41,12 +45,14 @@ export default function RegisterForm({ open, locale = "de" }: { open: boolean; l
     const { error } = await supabase.auth.signInWithOtp({
       email: em,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=/start`,
+        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(isBrand ? "/start?kind=brand" : "/start")}`,
         // Bei geschlossener Registrierung nur bestehende Konten (Login-Link), keine neuen.
         shouldCreateUser: open,
         // Gilt nur beim Anlegen eines neuen Logins; bestehende Konten landen über /start bei ihrer Person.
         data: {
-          pending_check: { first_name: f.slice(0, 60), last_name: l.slice(0, 60), topic: tp.slice(0, 80), market: DEFAULT_MARKET[locale], lang: locale },
+          pending_check: isBrand
+            ? { kind: "brand", brand_name: f.slice(0, 120), topic: tp.slice(0, 80), market: DEFAULT_MARKET[locale], lang: locale }
+            : { first_name: f.slice(0, 60), last_name: l.slice(0, 60), topic: tp.slice(0, 80), market: DEFAULT_MARKET[locale], lang: locale },
           // Optionale Marketing-Einwilligung (lib/halo/leads.ts); ohne Haken nur Kontakt zum Check.
           ...(consent ? { marketing_consent: true, marketing_consent_at: new Date().toISOString() } : { marketing_consent: false }),
         },
@@ -98,16 +104,23 @@ export default function RegisterForm({ open, locale = "de" }: { open: boolean; l
             <h1 className="font-[family-name:var(--font-display)] text-3xl text-[var(--h-text)] mt-4">{r.titleBefore}<span className="h-em">{r.titleEm}</span></h1>
             <p className="text-sm text-[var(--h-muted)] mt-2 leading-relaxed">{r.lead}</p>
             <form onSubmit={handleSubmit} className="space-y-3 mt-6">
-              <div className="grid grid-cols-2 gap-3">
+              {isBrand ? (
                 <div className="space-y-1.5">
-                  <label className="text-xs text-[var(--h-muted)] font-medium" htmlFor="firstName">{r.firstName}</label>
-                  <input id="firstName" value={firstName} onChange={e => setFirstName(e.target.value)} required autoFocus autoComplete="given-name" maxLength={60} className={inputCls} />
+                  <label className="text-xs text-[var(--h-muted)] font-medium" htmlFor="brandName">{t.register.brand.brandName}</label>
+                  <input id="brandName" value={firstName} onChange={e => setFirstName(e.target.value)} required autoFocus autoComplete="organization" maxLength={120} placeholder={t.register.brand.brandPlaceholder} className={inputCls} />
                 </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs text-[var(--h-muted)] font-medium" htmlFor="lastName">{r.lastName}</label>
-                  <input id="lastName" value={lastName} onChange={e => setLastName(e.target.value)} required autoComplete="family-name" maxLength={60} className={inputCls} />
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="text-xs text-[var(--h-muted)] font-medium" htmlFor="firstName">{r.firstName}</label>
+                    <input id="firstName" value={firstName} onChange={e => setFirstName(e.target.value)} required autoFocus autoComplete="given-name" maxLength={60} className={inputCls} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs text-[var(--h-muted)] font-medium" htmlFor="lastName">{r.lastName}</label>
+                    <input id="lastName" value={lastName} onChange={e => setLastName(e.target.value)} required autoComplete="family-name" maxLength={60} className={inputCls} />
+                  </div>
                 </div>
-              </div>
+              )}
               <div className="space-y-1.5">
                 <label className="text-xs text-[var(--h-muted)] font-medium" htmlFor="topic">{r.topic}</label>
                 <input id="topic" value={topic} onChange={e => setTopic(e.target.value)} required maxLength={80} placeholder={r.topicPlaceholder} aria-describedby="topic-help" className={inputCls} />

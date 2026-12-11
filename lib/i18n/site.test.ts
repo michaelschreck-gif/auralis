@@ -33,6 +33,10 @@ test("Links ins Tool tragen die Sprache, Deutsch ohne Parameter", () => {
   assert.equal(toolHref("/registrieren", "de"), "/registrieren")
   assert.equal(toolHref("/login", "en", "https://app.digital-halo.de"), "https://app.digital-halo.de/login?lang=en")
   assert.equal(toolHref("/registrieren", "fr"), "/registrieren?lang=fr")
+  // Halo für Marken: Marken-Pfad der Registrierung
+  assert.equal(toolHref("/registrieren", "de", "", { kind: "brand" }), "/registrieren?kind=brand")
+  assert.equal(toolHref("/registrieren", "en", "", { kind: "brand" }), "/registrieren?kind=brand&lang=en")
+  assert.equal(siteHref("brands", "fr"), "/fr/marques")
 })
 
 test("hreflang: alle Sprachen plus x-default auf Deutsch", () => {

@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { brandsAllowAccount, brandsConfig } from "./brands-config.ts"
+import { brandsAllowAccount, brandsConfig, brandsPublic } from "./brands-config.ts"
 import { normalizeCompetitors, normalizeUrl, validateBrandStart } from "./brand-start.ts"
 import { ambassadorStats, brandNextSteps, openSuggestions, shareOfVoice } from "./brand-view.ts"
 
@@ -14,6 +14,10 @@ test("Schalter HALO_BRANDS: aus, alle Konten, nur bestimmte Konten", () => {
   assert.equal(brandsAllowAccount(some, "c"), false)
   // Neuer Nutzer ohne Konto: nur, wenn der Schalter für alle gilt.
   assert.equal(brandsAllowAccount(some, null), false)
+  // Webseite: nur, wenn der Schalter für alle Konten gilt.
+  assert.equal(brandsPublic(all), true)
+  assert.equal(brandsPublic(some), false)
+  assert.equal(brandsPublic(brandsConfig({})), false)
 })
 
 test("Marken-Assistent: Pflichtfelder, Adressen und Wettbewerber", () => {
