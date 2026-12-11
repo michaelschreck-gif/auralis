@@ -57,6 +57,11 @@ test("Halo für Marken: im Check je eine Person und eine Marke, bezahlt ohne Gre
   assert.equal(canAddSubject("free", "person", 1), false)
   assert.equal(canAddSubject(null, "person", 0), true)
   assert.equal(canAddSubject("starter", "brand", 12), true)
+  // Einzelkonto: eine Person, Marken nach Tarif
+  assert.equal(canAddSubject("starter", "person", 1, "individual"), false)
+  assert.equal(canAddSubject("starter", "person", 0, "individual"), true)
+  assert.equal(canAddSubject("enterprise", "person", 7, "team"), true)
+  assert.equal(canAddSubject("free", "brand", 0, "individual"), true)
   assert.equal(planLimits("free").brandGoogle, false)
   assert.equal(planLimits("starter").brandGoogle, true)
 })

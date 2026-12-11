@@ -16,12 +16,15 @@ import {
 
 export type TrackingUi = { enabled: false } | { enabled: true; accountId: string; planType: PlanType; plan: TrackingPlan }
 
-/** Ist die neue Oberfläche für das Konto der Person an? Ohne Flag ohne Datenbankzugriff. */
+/**
+ * Ist die neue Oberfläche für das Konto der Person an? Marken (Halo für Marken) messen nur nach
+ * neuer Methode und sehen sie immer, unabhängig von HALO_TRACKING_V2.
+ */
 export async function trackingUi(db: HaloClient, personId: string): Promise<TrackingUi> {
   const config = uiConfig(process.env)
-  if (!config.enabled) return { enabled: false }
-  const { data: person } = await db.from("persons").select("account_id").eq("id", personId).maybeSingle()
-  if (!person || !uiAllowsAccount(config, person.account_id)) return { enabled: false }
+  const { data: person } = await db.from("persons").select("account_id, kind").eq("id", personId).maybeSingle()
+  if (!person) return { enabled: false }
+  if (person.kind !== "brand" && !uiAllowsAccount(config, person.account_id)) return { enabled: false }
   const planType = await planOfAccount(db, person.account_id)
   return { enabled: true, accountId: person.account_id, planType, plan: trackingPlanFor(planType) }
 }

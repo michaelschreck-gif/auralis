@@ -70,7 +70,20 @@ export function AccessPanel({
   )
 }
 
-export function DeletePersonButton({ personId, name }: { personId: string; name: string }) {
+export function DeletePersonButton({
+  personId,
+  name,
+  label = "Person löschen",
+  confirmText,
+  pendingText = "Wird gelöscht …",
+}: {
+  personId: string
+  name: string
+  /** Halo für Marken: eigene Texte für Marken bzw. die Sprache der Liste. */
+  label?: string
+  confirmText?: string
+  pendingText?: string
+}) {
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   return (
@@ -79,7 +92,7 @@ export function DeletePersonButton({ personId, name }: { personId: string; name:
         type="button"
         disabled={pending}
         onClick={() => {
-          if (!confirm(`${name} mit allen Messungen löschen? Das lässt sich nicht rückgängig machen.`)) return
+          if (!confirm(confirmText ?? `${name} mit allen Messungen löschen? Das lässt sich nicht rückgängig machen.`)) return
           start(async () => {
             const r = await deletePerson(personId)
             if (!r.ok) setError(r.error)
@@ -87,7 +100,7 @@ export function DeletePersonButton({ personId, name }: { personId: string; name:
         }}
         className="text-xs text-[var(--h-dim)] hover:text-[var(--h-link)]"
       >
-        {pending ? "Wird gelöscht …" : "Person löschen"}
+        {pending ? pendingText : label}
       </button>
       {error && <span className="text-xs text-[var(--h-error)]">{error}</span>}
     </span>

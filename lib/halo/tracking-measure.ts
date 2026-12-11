@@ -45,7 +45,8 @@ export type TrackingResult = {
 // ─── Modellaufrufe protokollieren ────────────────────────────────────────────
 
 type CallLog = {
-  person_id: string
+  /** null: Aufruf vor dem Anlegen der Marke (Wettbewerber-Vorschläge im Assistenten). */
+  person_id: string | null
   purpose: ModelCallPurpose
   provider: string
   model: string
@@ -205,6 +206,26 @@ async function suggestedCompetitors(
   // Protokolliert als prompt_suggest: gehört zum Aufbau des Prompt-Sets (model_calls.purpose kennt nur drei Werte).
   const raw = await askHelper(req.system, req.user, 600, log, "prompt_suggest")
   return raw ? parseCompetitors(raw, ownNames) : []
+}
+
+/**
+ * Wettbewerber-Vorschläge im Marken-Assistenten (Etappe M2), bevor die Marke angelegt ist.
+ * Protokolliert in model_calls ohne person_id. Leere Liste, wenn das Hilfsmodell nicht antwortet.
+ */
+export async function suggestCompetitorsForNewBrand(
+  service: HaloClient,
+  input: { brandName: string; ownNames: string[]; topic: string; industry: string | null; market: PersonRow["market"] },
+  count: number,
+): Promise<string[]> {
+  const market = MARKETS[input.market]
+  const req = buildCompetitorRequest(
+    { brandName: input.brandName, ownNames: input.ownNames, topic: input.topic, industry: input.industry, language: market.language, region: market.region },
+    count,
+  )
+  const calls: CallLog[] = []
+  const raw = await askHelper(req.system, req.user, 400, row => calls.push({ ...row, person_id: null }), "prompt_suggest")
+  await writeCallLog(service, calls)
+  return raw ? parseCompetitors(raw, input.ownNames, count) : []
 }
 
 // ─── Messung ─────────────────────────────────────────────────────────────────

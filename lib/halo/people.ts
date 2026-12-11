@@ -64,7 +64,7 @@ export async function createBrandWithTopics(
   db: HaloClient,
   service: HaloClient,
   accountId: string,
-  input: BrandInput & { market: MarketId; websiteUrl: string | null; topics: string[] },
+  input: BrandInput & { market: MarketId; websiteUrl: string | null; linkedinUrl?: string | null; topics: string[] },
   frequency: FrequencyType = "monthly",
 ): Promise<{ ok: true; brandId: string; topicIds: string[] } | { ok: false; error: string }> {
   const { data: brand, error: brandError } = await db
@@ -79,6 +79,7 @@ export async function createBrandWithTopics(
       industry: input.industry,
       market: input.market,
       website_url: input.websiteUrl,
+      linkedin_url: input.linkedinUrl ?? null,
     })
     .select("id")
     .single()

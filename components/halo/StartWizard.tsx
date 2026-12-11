@@ -28,6 +28,7 @@ export default function StartWizard({
   mode = "start",
   teamAllowed = true,
   quick = null,
+  onBack,
 }: {
   markets: Market[]
   suggestions: string[]
@@ -38,6 +39,8 @@ export default function StartWizard({
   teamAllowed?: boolean
   /** Schneller Check: Angaben aus dem Registrierungsformular liegen schon vor → sofort messen, ohne Assistent. */
   quick?: { topic: string; market: string } | null
+  /** Halo für Marken: zurück zur Auswahl Person/Marke (components/halo/StartChooser.tsx). */
+  onBack?: () => void
 }) {
   const skipTypeStep = mode === "addPerson" || !teamAllowed
   const firstStep = skipTypeStep ? 1 : 0
@@ -169,7 +172,7 @@ export default function StartWizard({
     const firstError = failed.map(id => jobs[id].error).find(Boolean)
 
     return (
-      <Shell>
+      <WizardShell>
         {!allFinished ? (
           <MeasureProgress
             progress={jobIds.map(id => jobs[id].progress).filter((p): p is JobProgress => p !== null)}
@@ -217,27 +220,27 @@ export default function StartWizard({
             </a>
           </div>
         )}
-      </Shell>
+      </WizardShell>
     )
   }
 
   // Schneller Check: Messung wird gestartet (oder ist fehlgeschlagen).
   if (quick && !error) {
     return (
-      <Shell>
+      <WizardShell>
         <MeasureProgress
           progress={[]}
           topics={[quick.topic]}
           marketLabel={markets.find(m => m.id === quick.market)?.label ?? null}
           elapsed={0}
         />
-      </Shell>
+      </WizardShell>
     )
   }
 
   // ─── Assistent ────────────────────────────────────────────────────────────
   return (
-    <Shell>
+    <WizardShell>
       <ol className="flex items-center gap-2 mb-8">
         {STEPS.map((label, i) => i < firstStep ? null : (
           <li key={label} className="flex-1">
@@ -395,6 +398,8 @@ export default function StartWizard({
       <div className="flex items-center justify-between mt-8">
         {step > firstStep ? (
           <button type="button" onClick={() => setStep(step - 1)} className={ghostBtn}>← Zurück</button>
+        ) : onBack ? (
+          <button type="button" onClick={onBack} className={ghostBtn}>← Zurück</button>
         ) : <span />}
         {step < STEPS.length - 1 ? (
           <button type="button" onClick={() => setStep(step + 1)} disabled={!canContinue()} className={primaryBtn}>
@@ -406,11 +411,11 @@ export default function StartWizard({
           </button>
         )}
       </div>
-    </Shell>
+    </WizardShell>
   )
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+export function WizardShell({ children }: { children: React.ReactNode }) {
   return (
     <HaloDark className="flex items-start sm:items-center justify-center px-4 py-10">
       <div className="h-stage w-full max-w-xl">

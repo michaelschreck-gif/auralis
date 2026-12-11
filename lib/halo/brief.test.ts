@@ -54,3 +54,16 @@ test("isoWeek und Montag nach deutscher Zeit", () => {
   assert.equal(isBriefDay(new Date("2026-11-01T23:30:00Z")), true)
   assert.equal(isBriefDay(new Date("2026-11-03T06:00:00Z")), false)
 })
+
+test("Marken: neue Messung zählt als Neuigkeit, Betreff nennt Messungen", () => {
+  const brand: BriefPerson = {
+    name: "Lumara Energie", url: "https://app/p/b", score: 42, band: "Aufbauend", delta: null, changes: [], action: null, kind: "brand", fresh: true,
+  }
+  const person: BriefPerson = { ...brand, name: "Maud Schock", url: "https://app/p/p", kind: "person", fresh: false, delta: 3 }
+  const input = { self: false, unsubscribeUrl: "u", settingsUrl: null, imprintUrl: "i" }
+  const single = buildBrief({ ...input, persons: [brand] })
+  assert.ok(single)
+  assert.match(single.text, /Neue Messung/)
+  assert.equal(buildBrief({ ...input, persons: [{ ...brand, fresh: false }] }), null)
+  assert.match(buildBrief({ ...input, persons: [brand, person] })!.subject, /2 Messungen/)
+})

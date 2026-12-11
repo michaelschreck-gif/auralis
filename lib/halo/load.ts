@@ -4,7 +4,7 @@
  */
 
 import type { HaloClient } from "../supabase/halo"
-import type { AccountType, ActionRow, MemberRole, PersonRow, TopicRow } from "../supabase/halo.types"
+import type { AccountType, ActionRow, MemberRole, PersonRow, SubjectKind, TopicRow } from "../supabase/halo.types"
 import {
   computeHaloScore,
   haloHistory,
@@ -73,8 +73,8 @@ export type PersonContext = {
   person: PersonRow
   account: { id: string; type: AccountType; name: string }
   role: MemberRole
-  /** Nur für Team-Owner: alle Personen des Kontos (für den Wechsel). */
-  teamPersons: { id: string; name: string }[]
+  /** Nur für Owner mit Team oder mehreren Messgegenständen: alle des Kontos (für den Wechsel). */
+  teamPersons: { id: string; name: string; kind: SubjectKind }[]
 }
 
 /** null, wenn die Person nicht existiert oder der Nutzer keinen Zugriff hat. */
@@ -88,14 +88,16 @@ export async function loadPersonContext(db: HaloClient, personId: string, userId
   ])
   if (!account || !membership) return null
 
+  // Team-Owner und Einzelkonten mit Person und Marke (Halo für Marken) wechseln über die Liste.
   let teamPersons: PersonContext["teamPersons"] = []
-  if (account.type === "team" && membership.role === "owner") {
+  if (membership.role === "owner") {
     const { data } = await db
       .from("persons")
       .select("id, first_name, last_name, kind, brand_name")
       .eq("account_id", account.id)
       .order("created_at", { ascending: true })
-    teamPersons = (data ?? []).map(p => ({ id: p.id, name: subjectDisplayName(p) }))
+    const list = data ?? []
+    if (account.type === "team" || list.length > 1) teamPersons = list.map(p => ({ id: p.id, name: subjectDisplayName(p), kind: p.kind }))
   }
 
   return { person, account, role: membership.role, teamPersons }

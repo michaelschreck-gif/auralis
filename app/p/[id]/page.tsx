@@ -16,6 +16,9 @@ import { loadCompanyMentions, type CompanyView } from "@/lib/halo/company-db"
 import { percent } from "@/lib/halo/company"
 import { loadTrackingOverview, trackingUi, type TrackingOverview } from "@/lib/halo/tracking-load"
 import TrackingScore from "@/components/halo/TrackingScore"
+import BrandScore from "@/components/halo/BrandScore"
+import { loadBrandOverview } from "@/lib/halo/brand-db"
+import { toolLocale } from "@/lib/i18n/tool-locale"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Halo Score · Halo" }
@@ -126,6 +129,25 @@ function CompanyCard({ view, personId }: { view: CompanyView; personId: string }
 export default async function HaloScorePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const db = await createHaloServerClient()
+
+  // Halo für Marken: eigene Score-Seite, immer nach neuer Methode (Tracking 2.0).
+  const { data: subject } = await db.from("persons").select("kind, brand_name, first_name, last_name, industry, created_at").eq("id", id).maybeSingle()
+  if (subject?.kind === "brand") {
+    const ui = await trackingUi(db, id)
+    if (!ui.enabled) return null
+    return (
+      <BrandScore
+        brandId={id}
+        name={subjectDisplayName(subject)}
+        industry={subject.industry}
+        createdAt={subject.created_at}
+        overview={await loadBrandOverview(db, id, ui.plan)}
+        plan={ui.plan}
+        locale={await toolLocale()}
+      />
+    )
+  }
+
   const [{ data: person }, overview, changes, plan, companyView] = await Promise.all([
     db.from("persons").select("first_name, last_name, kind, brand_name, context").eq("id", id).single(),
     loadPersonOverview(db, id),

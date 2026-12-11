@@ -4,6 +4,7 @@ import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
 import { getAdmin, logAudit } from "@/lib/halo/admin"
 import { activeJobId, enqueueJob, executeJob } from "@/lib/halo/jobs"
+import { BRAND_LEGACY_ERROR } from "@/lib/halo/measure"
 import { after } from "next/server"
 import { briefLinks, briefSince, composeBrief } from "@/lib/halo/brief-run"
 import { isMailConfigured, sendMail } from "@/lib/halo/mail"
@@ -138,6 +139,8 @@ export async function deleteAccount(accountId: string): Promise<ActionResult> {
 export async function measurePerson(personId: string): Promise<ActionResult> {
   const admin = await getAdmin()
   if (!admin) return NO_ADMIN
+  const { data: subject } = await admin.service.from("persons").select("kind").eq("id", personId).maybeSingle()
+  if (subject?.kind === "brand") return { ok: false, error: BRAND_LEGACY_ERROR }
   const { data: topics } = await admin.service.from("topics").select("id").eq("person_id", personId).eq("is_active", true)
   if (!topics || topics.length === 0) return { ok: false, error: "Keine aktiven Themen." }
   let started = 0
