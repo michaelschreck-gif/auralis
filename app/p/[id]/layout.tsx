@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation"
 import { createHaloServerClient } from "@/lib/supabase/halo"
 import { loadPersonContext } from "@/lib/halo/load"
-import { personDisplayName } from "@/lib/halo/measure"
+import { subjectDisplayName } from "@/lib/halo/subject-names"
 import { planOfAccount } from "@/lib/halo/plan-db"
 import { trackingUiEnabledFor } from "@/lib/halo/tracking-load"
 import PersonShell from "@/components/halo/PersonShell"
@@ -27,7 +27,7 @@ export default async function PersonLayout({
   return (
     <PersonShell
       personId={ctx.person.id}
-      personName={personDisplayName(ctx.person)}
+      personName={subjectDisplayName(ctx.person)}
       accountName={ctx.account.name}
       teamPersons={ctx.teamPersons}
       isOwner={ctx.role === "owner"}

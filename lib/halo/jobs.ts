@@ -12,7 +12,7 @@ import type { HaloClient } from "../supabase/halo"
 import type { Json, TriggerType } from "../supabase/halo.types"
 import { ensureFirstActions } from "./actions-gen"
 import { isGoogleConfigured, runGoogleMeasurement } from "./google"
-import { runMeasurement } from "./measure"
+import { BRAND_LEGACY_ERROR, runMeasurement } from "./measure"
 import { applyProgress, emptyProgress } from "./progress"
 
 /** Höchstens so lange wartet ein Job auf die Google-Messung, die neben ihm läuft. */
@@ -96,6 +96,9 @@ export async function enqueueJob(
   service: HaloClient,
   params: { personId: string; topicId: string; trigger: TriggerType; advanceNextRun: boolean },
 ): Promise<string> {
+  // Marken misst nur Tracking 2.0 (lib/halo/tracking-measure.ts), nie die bisherige Messung.
+  const { data: subject } = await service.from("persons").select("kind").eq("id", params.personId).maybeSingle()
+  if (subject?.kind === "brand") throw new Error(BRAND_LEGACY_ERROR)
   const { data, error } = await service
     .from("jobs")
     .insert({

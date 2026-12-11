@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { requireAdminPage } from "@/lib/halo/admin"
 import { loadChecks, STATUS_LABEL, userStatus, type UserStatus } from "@/lib/halo/admin-users"
-import { countBySeverity, findingsForUser } from "@/lib/halo/account-checks"
+import { countBySeverity, findingsForUser, snapshotName } from "@/lib/halo/account-checks"
 import InviteUserForm from "@/components/halo/admin/InviteUserForm"
 import { card, formatDate } from "@/components/halo/ui"
 
@@ -58,7 +58,7 @@ export default async function AdminNutzer({ searchParams }: { searchParams: Prom
         const hay = [
           r.a.email,
           ...r.memberships.map(m => accountById.get(m.account_id)?.name),
-          ...r.memberships.map(m => (m.person_id ? `${personById.get(m.person_id)?.first_name} ${personById.get(m.person_id)?.last_name}` : "")),
+          ...r.memberships.map(m => (m.person_id ? snapshotName(personById.get(m.person_id)!) : "")),
         ].join(" ").toLowerCase()
         if (!hay.includes(q)) return false
       }
@@ -149,7 +149,7 @@ export default async function AdminNutzer({ searchParams }: { searchParams: Prom
                     : memberships.map(m => {
                         const acc = accountById.get(m.account_id)
                         const person = m.person_id ? personById.get(m.person_id) : null
-                        const role = m.role === "owner" ? "Owner" : `Zugang${person ? ` für ${person.first_name} ${person.last_name}` : ""}`
+                        const role = m.role === "owner" ? "Owner" : `Zugang${person ? ` für ${snapshotName(person)}` : ""}`
                         return (
                           <span key={m.account_id} className="block">
                             <Link href={`/admin/konten/${m.account_id}`} className="hover:text-[#C8431F]">{acc?.name ?? "?"}</Link> · {role}

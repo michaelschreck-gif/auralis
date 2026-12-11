@@ -19,6 +19,7 @@ export const SOURCE_KIND_LABELS: Record<SourceKind, string> = {
   youtube: "YouTube",
   linkedin: "LinkedIn",
   social: "Soziale Netzwerke",
+  review: "Bewertungsportale",
   competitor: "Wettbewerber",
   other: "Websites und Fachmedien",
 }

@@ -11,7 +11,7 @@ import Anthropic from "@anthropic-ai/sdk"
 import { CLAUDE_MODEL, CLAUDE_NO_THINKING } from "@/lib/auralis/providers"
 import { createHaloServerClient } from "@/lib/supabase/halo"
 import { loadHaloScore } from "@/lib/halo/load"
-import { personDisplayName } from "@/lib/halo/measure"
+import { subjectDisplayName } from "@/lib/halo/subject-names"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -51,7 +51,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!user) return json({ error: "Nicht eingeloggt." }, 401)
 
   const [{ data: person }, { data: persona }, halo] = await Promise.all([
-    db.from("persons").select("first_name, last_name, context").eq("id", id).maybeSingle(),
+    db.from("persons").select("first_name, last_name, kind, brand_name, context").eq("id", id).maybeSingle(),
     db
       .from("persona_snapshots")
       .select("roles, summary")
@@ -64,7 +64,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!person) return json({ error: "Person nicht gefunden." }, 404)
   if (!persona) return json({ error: "Erst das KI-Bild erstellen, dann kann das Gespräch starten.", code: "NO_PERSONA" }, 400)
 
-  const name = personDisplayName(person)
+  const name = subjectDisplayName(person)
   const roles = (Array.isArray(persona.roles) ? persona.roles : []) as { label?: string; weight?: number }[]
   const rolesText = roles
     .filter(r => typeof r?.label === "string")

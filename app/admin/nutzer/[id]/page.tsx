@@ -2,7 +2,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { requireAdminPage } from "@/lib/halo/admin"
 import { loadChecks, STATUS_LABEL, userStatus } from "@/lib/halo/admin-users"
-import { findingsForUser } from "@/lib/halo/account-checks"
+import { findingsForUser, snapshotName } from "@/lib/halo/account-checks"
 import { AUDIT_LABELS } from "@/lib/halo/audit-labels"
 import { deleteUser, resendInvite, sendPasswordReset, setAdmin, setBanned } from "@/app/admin/actions"
 import AdminButton from "@/components/halo/admin/AdminButton"
@@ -116,7 +116,7 @@ export default async function AdminNutzerDetail({ params }: { params: Promise<{ 
                   <Link href={`/admin/konten/${m.account_id}`} className="text-sm text-[#0E1916] hover:text-[#C8431F]">{acc?.name ?? "?"}</Link>
                   <span className="text-xs text-[#6B625A]"> · {acc?.type === "team" ? "Team" : "Einzelperson"} · {m.role === "owner" ? "Owner (sieht alle Personen)" : "Zugang (sieht nur die eigene Person)"}</span>
                   <span className="block text-xs text-[#9A9089] mt-1">
-                    {persons.length ? persons.map(p => `${p.first_name} ${p.last_name}`).join(", ") : "keine Person"}
+                    {persons.length ? persons.map(p => snapshotName(p)).join(", ") : "keine Person"}
                   </span>
                 </li>
               )

@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { requireAdminPage } from "@/lib/halo/admin"
 import { card, formatDate } from "@/components/halo/ui"
+import { subjectDisplayName } from "@/lib/halo/subject-names"
 
 export const dynamic = "force-dynamic"
 
@@ -10,12 +11,12 @@ export default async function AdminKonten({ searchParams }: { searchParams: Prom
 
   const [{ data: accounts }, { data: persons }, { data: users }] = await Promise.all([
     db.from("accounts").select("id, name, type, owner_user_id, created_at").order("created_at", { ascending: false }).limit(500),
-    db.from("persons").select("id, account_id, first_name, last_name"),
+    db.from("persons").select("id, account_id, first_name, last_name, kind, brand_name"),
     db.from("app_users").select("id, email"),
   ])
   const emailOf = new Map((users ?? []).map(u => [u.id, u.email ?? "–"]))
   const personsOf = new Map<string, string[]>()
-  for (const p of persons ?? []) personsOf.set(p.account_id, [...(personsOf.get(p.account_id) ?? []), `${p.first_name} ${p.last_name}`])
+  for (const p of persons ?? []) personsOf.set(p.account_id, [...(personsOf.get(p.account_id) ?? []), subjectDisplayName(p)])
 
   const rows = (accounts ?? []).filter(a => {
     if (!q) return true

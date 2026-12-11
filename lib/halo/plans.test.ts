@@ -3,7 +3,7 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { allowedFrequency, isMonthlyBriefDay, measurementPlanFor, nextManualAllowedAt, pickProviders, planLimits } from "./plans.ts"
+import { allowedFrequency, canAddSubject, isMonthlyBriefDay, measurementPlanFor, nextManualAllowedAt, pickProviders, planLimits } from "./plans.ts"
 
 test("Check: 1 Thema, kein Team, monatlich", () => {
   const p = planLimits("free")
@@ -49,4 +49,14 @@ test("Modellauswahl: gewünschte Modelle, sonst alle vorhandenen", () => {
   assert.deepEqual(pickProviders(all, null).map(p => p.id), ["claude-sonnet", "gpt-4o", "gemini-flash"])
   assert.deepEqual(pickProviders(all, ["gpt-4o", "gemini-flash", "perplexity-sonar"]).map(p => p.id), ["gpt-4o", "gemini-flash"])
   assert.deepEqual(pickProviders([{ id: "claude-sonnet" }], ["gpt-4o"]).map(p => p.id), ["claude-sonnet"])
+})
+
+test("Halo für Marken: im Check je eine Person und eine Marke, bezahlt ohne Grenze; Google für Marken nur bezahlt", () => {
+  assert.equal(canAddSubject("free", "brand", 0), true)
+  assert.equal(canAddSubject("free", "brand", 1), false)
+  assert.equal(canAddSubject("free", "person", 1), false)
+  assert.equal(canAddSubject(null, "person", 0), true)
+  assert.equal(canAddSubject("starter", "brand", 12), true)
+  assert.equal(planLimits("free").brandGoogle, false)
+  assert.equal(planLimits("starter").brandGoogle, true)
 })

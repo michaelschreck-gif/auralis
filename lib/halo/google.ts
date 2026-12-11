@@ -10,7 +10,7 @@ import { computeSeoScore } from "../auralis/seo-score"
 import type { HaloClient } from "../supabase/halo"
 import type { Json, PlanType } from "../supabase/halo.types"
 import { planLimits } from "./plans"
-import { personDisplayName } from "./measure"
+import { subjectDisplayName } from "./subject-names"
 
 /** Wie oft der tägliche Lauf Google je Person neu misst (Halo Plus und höher; Check: PLAN_LIMITS). */
 export const GOOGLE_INTERVAL_DAYS = 7
@@ -23,18 +23,18 @@ export function isGoogleConfigured(): boolean {
 
 export async function runGoogleMeasurement(db: HaloClient, personId: string): Promise<GoogleResult> {
   const [{ data: person }, { data: topics }] = await Promise.all([
-    db.from("persons").select("first_name, last_name, market, website_url, context, company").eq("id", personId).maybeSingle(),
+    db.from("persons").select("first_name, last_name, kind, brand_name, industry, market, website_url, context, company").eq("id", personId).maybeSingle(),
     db.from("topics").select("name").eq("person_id", personId).eq("is_active", true),
   ])
   if (!person) return { ok: false, error: "Person nicht gefunden." }
   if (!topics || topics.length === 0) return { ok: false, error: "Lege zuerst ein Thema an." }
 
   const outcome = await runSeoAnalysis({
-    targetName: personDisplayName(person),
+    targetName: subjectDisplayName(person),
     topics: topics.map(t => t.name),
     websiteUrl: person.website_url,
-    // Rolle und Unternehmen helfen, Namensvettern auseinanderzuhalten.
-    context: [person.context, person.company].filter(Boolean).join(", ") || null,
+    // Rolle und Unternehmen (Marke: Branche) helfen, Namensvettern auseinanderzuhalten.
+    context: [person.context, person.company, person.industry].filter(Boolean).join(", ") || null,
     language: MARKETS[person.market].language,
   })
   if (outcome.sourcesUsed.length === 0) {
@@ -69,7 +69,7 @@ export async function personsDueForGoogle(db: HaloClient, now = new Date()): Pro
       .select("person_id, created_at")
       .in("person_id", personIds)
       .order("created_at", { ascending: false }),
-    db.from("persons").select("id, account_id").in("id", personIds),
+    db.from("persons").select("id, account_id, kind").in("id", personIds),
   ])
   const accountIds = [...new Set((persons ?? []).map(p => p.account_id))]
   const { data: accounts } = accountIds.length
@@ -77,10 +77,13 @@ export async function personsDueForGoogle(db: HaloClient, now = new Date()): Pro
     : { data: [] as { id: string; plan: PlanType }[] }
   const planOfAccount = new Map((accounts ?? []).map(a => [a.id, a.plan]))
   const planOf = new Map((persons ?? []).map(p => [p.id, planOfAccount.get(p.account_id) ?? "free"]))
+  // Marken misst Google nur in Tarifen mit brandGoogle (Halo Plus und höher).
+  const skip = new Set((persons ?? []).filter(p => p.kind === "brand" && !planLimits(planOf.get(p.id)).brandGoogle).map(p => p.id))
 
   const latest = new Map<string, string>()
   for (const m of measured ?? []) if (!latest.has(m.person_id)) latest.set(m.person_id, m.created_at)
   return personIds.filter(id => {
+    if (skip.has(id)) return false
     const last = latest.get(id)
     const days = planLimits(planOf.get(id) ?? "free").googleIntervalDays
     return !last || new Date(last).getTime() < now.getTime() - days * 24 * 60 * 60 * 1000

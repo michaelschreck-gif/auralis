@@ -8,7 +8,7 @@ import { isBillingConfigured } from "@/lib/halo/billing"
 import { hasRunningSubscription } from "@/lib/halo/billing-stripe"
 import { planLimits } from "@/lib/halo/plans"
 import { loadPersonContext } from "@/lib/halo/load"
-import { personDisplayName } from "@/lib/halo/measure"
+import { subjectDisplayName } from "@/lib/halo/subject-names"
 import PersonShell from "@/components/halo/PersonShell"
 import { HaloDark, PageHeader } from "@/components/halo/ui"
 
@@ -80,7 +80,7 @@ export default async function KontoPage({ searchParams }: { searchParams: Promis
     return (
       <PersonShell
         personId={ctx.person.id}
-        personName={personDisplayName(ctx.person)}
+        personName={subjectDisplayName(ctx.person)}
         accountName={ctx.account.name}
         teamPersons={ctx.teamPersons}
         isOwner

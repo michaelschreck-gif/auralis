@@ -36,7 +36,7 @@ export async function loadCheckSnapshot(service: HaloClient): Promise<CheckSnaps
     service.from("app_users").select("id, email, is_admin, banned_at"),
     service.from("accounts").select("id, type, name, owner_user_id"),
     service.from("account_members").select("account_id, user_id, role, person_id"),
-    service.from("persons").select("id, account_id, first_name, last_name, context, website_url, created_at"),
+    service.from("persons").select("id, account_id, first_name, last_name, kind, brand_name, context, website_url, created_at"),
     service.from("topics").select("id, person_id, name, is_active, next_run_at, last_run_at, created_at"),
     service.from("jobs").select("id, person_id, topic_id, status, error, created_at").gte("created_at", since),
     service.from("google_measurements").select("person_id, created_at").order("created_at", { ascending: false }),

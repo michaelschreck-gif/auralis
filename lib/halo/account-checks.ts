@@ -36,7 +36,10 @@ export type CheckSnapshot = {
   appUsers: { id: string; email: string | null; is_admin: boolean; banned_at: string | null }[]
   accounts: { id: string; type: "individual" | "team"; name: string; owner_user_id: string }[]
   members: { account_id: string; user_id: string; role: "owner" | "member"; person_id: string | null }[]
-  persons: { id: string; account_id: string; first_name: string; last_name: string; context: string | null; website_url: string | null; created_at: string }[]
+  persons: {
+    id: string; account_id: string; first_name: string; last_name: string; kind?: "person" | "brand"; brand_name?: string | null
+    context: string | null; website_url: string | null; created_at: string
+  }[]
   topics: { id: string; person_id: string; name: string; is_active: boolean; next_run_at: string; last_run_at: string | null; created_at: string }[]
   /** Jobs der letzten Tage. */
   jobs: { id: string; person_id: string; topic_id: string; status: "queued" | "running" | "done" | "failed"; error: string | null; created_at: string }[]
@@ -52,6 +55,11 @@ export const JOB_STUCK_MS = 10 * 60 * 1000
 
 const age = (now: Date, iso: string) => now.getTime() - new Date(iso).getTime()
 
+/** Anzeigename im Check: Marke → Markenname (wie subjectDisplayName, ohne Laufzeit-Import). */
+export function snapshotName(p: CheckSnapshot["persons"][number]): string {
+  return p.kind === "brand" ? (p.brand_name ?? "").trim() : `${p.first_name} ${p.last_name}`.trim()
+}
+
 export function runAccountChecks(s: CheckSnapshot): Finding[] {
   const out: Finding[] = []
   const { now } = s
@@ -60,7 +68,7 @@ export function runAccountChecks(s: CheckSnapshot): Finding[] {
   const personById = new Map(s.persons.map(p => [p.id, p]))
   const personName = (id: string) => {
     const p = personById.get(id)
-    return p ? `${p.first_name} ${p.last_name}` : "unbekannte Person"
+    return p ? snapshotName(p) : "unbekannte Person"
   }
 
   // ─── Logins ────────────────────────────────────────────────────────────────
@@ -111,7 +119,8 @@ export function runAccountChecks(s: CheckSnapshot): Finding[] {
     if (persons.length === 0) {
       out.push({ severity: "warning", code: "account_without_person", accountId: acc.id, title: "Konto ohne Person", detail: `Konto „${acc.name}“ hat keine gemessene Person.` })
     }
-    if (acc.type === "individual" && persons.length > 1) {
+    // Marken zählen nicht mit: ein Einzelkonto darf eine Person und Marken messen.
+    if (acc.type === "individual" && persons.filter(p => p.kind !== "brand").length > 1) {
       out.push({ severity: "warning", code: "individual_multiple_persons", accountId: acc.id, title: "Einzelperson-Konto mit mehreren Personen", detail: `Konto „${acc.name}“ ist als Einzelperson angelegt, hat aber ${persons.length} Personen.` })
     }
     for (const m of members.filter(x => x.role === "member")) {
@@ -125,7 +134,7 @@ export function runAccountChecks(s: CheckSnapshot): Finding[] {
 
   // ─── Personen, Themen, Messungen ───────────────────────────────────────────
   for (const p of s.persons) {
-    const name = `${p.first_name} ${p.last_name}`
+    const name = snapshotName(p)
     const active = s.topics.filter(t => t.person_id === p.id && t.is_active)
     if (active.length === 0) {
       out.push({ severity: "warning", code: "person_without_topics", personId: p.id, accountId: p.account_id, title: "Keine aktiven Themen", detail: `${name} wird nicht gemessen – es gibt kein aktives Thema.` })
@@ -133,7 +142,8 @@ export function runAccountChecks(s: CheckSnapshot): Finding[] {
     if (!p.context && !p.website_url) {
       out.push({ severity: "info", code: "person_without_identity", personId: p.id, accountId: p.account_id, title: "Rolle und Website fehlen", detail: `${name}: ohne Rolle/Unternehmen oder Website kann die Google-Messung Namensvettern schlechter unterscheiden.` })
     }
-    if (s.googleConfigured && active.length > 0) {
+    // Marken misst Google nur in Halo Plus; der Tarif steht nicht im Schnappschuss.
+    if (s.googleConfigured && active.length > 0 && p.kind !== "brand") {
       const g = s.googleLatest.find(x => x.person_id === p.id)
       if (!g && age(now, p.created_at) > 8 * DAY) {
         out.push({ severity: "warning", code: "google_missing", personId: p.id, accountId: p.account_id, title: "Google nie gemessen", detail: `${name} hat noch keine Google-Messung.` })

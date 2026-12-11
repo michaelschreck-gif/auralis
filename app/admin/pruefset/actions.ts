@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { getAdmin, logAudit } from "@/lib/halo/admin"
 import { balancedSample } from "@/lib/halo/gold"
-import { personDisplayName } from "@/lib/halo/measure"
+import { subjectDisplayName } from "@/lib/halo/subject-names"
 import type { GoldSentiment } from "@/lib/supabase/halo.types"
 import type { ActionResult } from "@/app/admin/actions"
 
@@ -39,7 +39,7 @@ export async function addGoldSample(n = 20): Promise<ActionResult> {
   const personIds = [...new Set((measurements ?? []).map(m => m.person_id))]
   const topicIds = [...new Set((measurements ?? []).flatMap(m => (m.topic_id ? [m.topic_id] : [])))]
   const [{ data: persons }, { data: topics }] = await Promise.all([
-    db.from("persons").select("id, first_name, last_name").in("id", personIds),
+    db.from("persons").select("id, first_name, last_name, kind, brand_name").in("id", personIds),
     db.from("topics").select("id, name").in("id", topicIds),
   ])
   const mById = new Map((measurements ?? []).map(m => [m.id, m]))
@@ -53,7 +53,7 @@ export async function addGoldSample(n = 20): Promise<ActionResult> {
     return [{
       source: "measurement" as const,
       source_id: a.id,
-      target_name: personDisplayName(p),
+      target_name: subjectDisplayName(p),
       topic: m.topic_id ? tById.get(m.topic_id) ?? null : null,
       model: a.model,
       query_type: a.query_type,

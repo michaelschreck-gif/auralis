@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { createHaloServerClient } from "@/lib/supabase/halo"
 import { loadImpulses } from "@/lib/halo/details"
-import { personDisplayName } from "@/lib/halo/measure"
+import { subjectDisplayName } from "@/lib/halo/subject-names"
 import { PATTERN_LABELS } from "@/lib/halo/impulses"
 import { EmptyState, PageHeader, Score, card } from "@/components/halo/ui"
 
@@ -11,8 +11,8 @@ export const metadata = { title: "Impulse · Halo" }
 export default async function ImpulsePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const db = await createHaloServerClient()
-  const { data: person } = await db.from("persons").select("first_name, last_name").eq("id", id).single()
-  const view = person ? await loadImpulses(db, id, personDisplayName(person)) : null
+  const { data: person } = await db.from("persons").select("first_name, last_name, kind, brand_name").eq("id", id).single()
+  const view = person ? await loadImpulses(db, id, subjectDisplayName(person)) : null
   const ownByTopic = new Map((view?.own ?? []).map(o => [o.topic, o.ai]))
 
   return (

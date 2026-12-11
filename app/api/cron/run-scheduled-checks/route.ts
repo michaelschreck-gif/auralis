@@ -4,7 +4,8 @@
  * Holt alle fälligen Themen (get_due_topics) und startet je Thema einen Job
  * in einer eigenen Funktionsinstanz (/api/internal/run-job), damit Themen
  * parallel laufen und jeder Lauf die vollen 300 s hat. Schlägt der Start
- * fehl, läuft der Job direkt hier. Danach: Schattenmessung Tracking 2.0
+ * fehl, läuft der Job direkt hier. Marken überspringt die bisherige Messung; sie
+ * misst nur Tracking 2.0. Danach: Tracking 2.0 für Marken und Schattenmessung
  * (lib/halo/tracking-shadow.ts), montags der Wochenbrief per Mail,
  * dann Google-Messung je Person, wöchentlich.
  */
@@ -15,7 +16,7 @@ import { activeJobId, enqueueJob, executeJob } from "@/lib/halo/jobs"
 import { isGoogleConfigured, personsDueForGoogle, runGoogleMeasurement } from "@/lib/halo/google"
 import { isBriefDay } from "@/lib/halo/brief"
 import { runWeeklyBriefs } from "@/lib/halo/brief-run"
-import { currentShadowConfig, dueShadowTopics } from "@/lib/halo/tracking-shadow"
+import { currentShadowConfig, dueTrackingTopics } from "@/lib/halo/tracking-shadow"
 import { internalTarget, type InternalTarget } from "@/lib/halo/internal-dispatch"
 
 export const maxDuration = 300
@@ -40,7 +41,15 @@ export async function GET(request: NextRequest) {
   let skipped = 0
   const errors: { topicId: string; error: string }[] = []
 
-  for (const topic of topics ?? []) {
+  // Marken misst nur Tracking 2.0 (unten); get_due_topics liefert ihre Themen trotzdem mit.
+  const duePersonIds = [...new Set((topics ?? []).map(t => t.person_id))]
+  const { data: brandRows } = duePersonIds.length
+    ? await service.from("persons").select("id").in("id", duePersonIds).eq("kind", "brand")
+    : { data: [] as { id: string }[] }
+  const brandIds = new Set((brandRows ?? []).map(b => b.id))
+  const legacyTopics = (topics ?? []).filter(t => !brandIds.has(t.person_id))
+
+  for (const topic of legacyTopics) {
     try {
       if (await activeJobId(service, topic.id)) {
         skipped++
@@ -75,8 +84,8 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const shadow = await dispatchShadowTracking(service, target)
-  console.log("[halo/tracking] shadow dispatch:", JSON.stringify(shadow))
+  const shadow = await dispatchTracking(service, target)
+  console.log("[halo/tracking] dispatch:", JSON.stringify(shadow))
 
   // Wochenbrief montags; dienstags holt nach, was am Montag nicht ins Zeitbudget passte
   // (brief_sends verhindert doppelte Mails). ?brief=1 erzwingt ihn, z. B. zum Testen auf Staging.
@@ -88,18 +97,18 @@ export async function GET(request: NextRequest) {
   if (brief?.configured && brief.failed.length) console.error("[cron] brief failed:", JSON.stringify(brief.failed))
 
   const google = await runDueGoogle(service, startedAt)
-  return NextResponse.json({ total: topics?.length ?? 0, dispatched, skipped, errors, shadow, brief, google })
+  return NextResponse.json({ total: legacyTopics.length, dispatched, skipped, errors, shadow, brief, google })
 }
 
 /**
- * Halo Tracking 2.0 im Schattenbetrieb (nur mit HALO_TRACKING_V2_SHADOW=1): je fälligem
- * Thema eine eigene Funktionsinstanz. Schlägt der Start fehl, kommt das Thema am nächsten
- * Tag wieder dran – hier inline zu messen sprengt das Zeitbudget.
+ * Halo Tracking 2.0: Marken immer, Personen im Schattenbetrieb (nur mit HALO_TRACKING_V2_SHADOW=1).
+ * Je fälligem Thema eine eigene Funktionsinstanz. Schlägt der Start fehl, kommt das Thema am
+ * nächsten Tag wieder dran – hier inline zu messen sprengt das Zeitbudget.
  */
-async function dispatchShadowTracking(service: ReturnType<typeof createHaloServiceClient>, target: InternalTarget) {
+async function dispatchTracking(service: ReturnType<typeof createHaloServiceClient>, target: InternalTarget) {
   const config = currentShadowConfig()
-  if (!config.enabled) return { enabled: false }
-  const due = await dueShadowTopics(service, config)
+  const { brands, persons } = await dueTrackingTopics(service, config)
+  const due = [...brands, ...persons]
   let started = 0
   for (const topicId of due) {
     try {
@@ -115,7 +124,7 @@ async function dispatchShadowTracking(service: ReturnType<typeof createHaloServi
       console.error(`[cron] run-tracking dispatch failed for ${topicId}:`, e)
     }
   }
-  return { enabled: true, due: due.length, started }
+  return { enabled: config.enabled, brands: brands.length, due: due.length, started }
 }
 
 /** Zeitbudget für den Wochenbrief (ab Start des Laufs). */

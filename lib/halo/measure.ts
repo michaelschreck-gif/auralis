@@ -9,17 +9,16 @@
 import { MARKETS } from "../auralis/markets"
 import { calcNextRunAt, measureTarget, type MeasureProgressEvent } from "../auralis/runner"
 import type { HaloClient } from "../supabase/halo"
-import type { Json, PersonRow, SentimentType, TriggerType } from "../supabase/halo.types"
+import type { Json, SentimentType, TriggerType } from "../supabase/halo.types"
 import { companyMentionStats } from "./company"
 import { measurementProviders } from "./config"
 import { planOfAccount } from "./plan-db"
 import { measurementPlanFor, pickProviders } from "./plans"
 import { pillarsFromReport } from "./score"
+import { isBrand, subjectDisplayName } from "./subject-names"
 
-/** Name, nach dem in den KI-Antworten gesucht wird. */
-export function personDisplayName(p: Pick<PersonRow, "first_name" | "last_name">): string {
-  return `${p.first_name} ${p.last_name}`.trim()
-}
+/** Marken misst nur Tracking 2.0 (lib/halo/tracking-measure.ts); die bisherige Messung lehnt sie ab. */
+export const BRAND_LEGACY_ERROR = "Marken werden nur mit Tracking 2.0 gemessen."
 
 export type MeasurementResult = {
   measurementId: string
@@ -39,13 +38,14 @@ export async function runMeasurement(
 
   const { data: person, error: personError } = await db.from("persons").select("*").eq("id", topic.person_id).single()
   if (personError || !person) throw new Error(`Person ${topic.person_id} nicht gefunden: ${personError?.message ?? "unbekannt"}`)
+  if (isBrand(person)) throw new Error(BRAND_LEGACY_ERROR)
 
   // Messtiefe nach Tarif: kostenloser Check schlank, bezahlte Tarife voll (lib/halo/plans.ts).
   const setup = measurementPlanFor(await planOfAccount(db, person.account_id))
   const providers = pickProviders(measurementProviders(), setup.providerIds)
   if (providers.length === 0) throw new Error("Kein KI-Modell konfiguriert (mindestens ANTHROPIC_API_KEY setzen).")
 
-  const targetName = personDisplayName(person)
+  const targetName = subjectDisplayName(person)
   const result = await measureTarget({
     targetName,
     topics: [topic.name],

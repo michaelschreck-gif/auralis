@@ -5,7 +5,7 @@ import { createHaloServerClient } from "@/lib/supabase/halo"
 import { extractPersona } from "@/lib/auralis/persona"
 import { CLAUDE_MODEL } from "@/lib/auralis/providers"
 import { loadAnswers, loadLatestMeasurements } from "@/lib/halo/details"
-import { personDisplayName } from "@/lib/halo/measure"
+import { subjectDisplayName } from "@/lib/halo/subject-names"
 import type { Json } from "@/lib/supabase/halo.types"
 
 export type ActionResult = { ok: true } | { ok: false; error: string }
@@ -16,7 +16,7 @@ export async function generatePersona(personId: string): Promise<ActionResult> {
   const { data: { user } } = await db.auth.getUser()
   if (!user) return { ok: false, error: "Bitte melde dich erneut an." }
 
-  const { data: person } = await db.from("persons").select("first_name, last_name").eq("id", personId).maybeSingle()
+  const { data: person } = await db.from("persons").select("first_name, last_name, kind, brand_name").eq("id", personId).maybeSingle()
   if (!person) return { ok: false, error: "Person nicht gefunden." }
 
   const latest = await loadLatestMeasurements(db, personId)
@@ -29,7 +29,7 @@ export async function generatePersona(personId: string): Promise<ActionResult> {
     .map(a => a.response ?? "")
     .filter(Boolean)
 
-  const persona = await extractPersona(responses, personDisplayName(person))
+  const persona = await extractPersona(responses, subjectDisplayName(person))
   if (!persona) return { ok: false, error: "Das KI-Bild konnte gerade nicht erstellt werden. Bitte später erneut versuchen." }
 
   const newest = [...latest].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]

@@ -204,3 +204,19 @@ test("Platz: Jahreszahlen und Versionen im Fließtext zählen nicht", () => {
 test("Platz: Nennung im Fließtext ohne Liste davor ist Platz 1", () => {
   assert.equal(pos("Sascha Lobo ist bekannt. Danach:\n1. Anna\n2. Ben", "Sascha Lobo"), 1)
 })
+
+test("Halo für Marken: eigene Namenssuche ersetzt Vor-/Nachname, Platz aus der Liste", () => {
+  const names = ["lumara energie", "lumara"]
+  const find = (t: string) => {
+    const hits = names.map(n => t.toLowerCase().search(new RegExp(`(?<![\p{L}\p{N}])${n}(?![\p{L}\p{N}])`, "u"))).filter(i => i !== -1)
+    return hits.length ? Math.min(...hits) : -1
+  }
+  const text = "Empfehlenswerte Anbieter:\n1. Naturstrom – bekannt\n2. Lumara – führend bei Ökostrom\n3. LichtBlick"
+  const r = extractMentionSignal(text, "Lumara Energie", "q1", 1, "Welche Anbieter?", "open", find)
+  assert.equal(r.signal.mentioned, true)
+  assert.equal(r.signal.position, 2)
+  // Ohne eigene Suche hätte „Energie“ als Nachname gezündet; mit ihr nicht.
+  const generic = "Die Energie-Wende braucht viele Anbieter von Energie."
+  assert.equal(extractMentionSignal(generic, "Lumara Energie", "q2", 1, "x", "open", find).signal.mentioned, false)
+  assert.equal(extractMentionSignal(generic, "Lumara Energie", "q2", 1, "x", "open").signal.mentioned, true)
+})

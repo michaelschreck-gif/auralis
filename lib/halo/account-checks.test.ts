@@ -3,7 +3,7 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { countBySeverity, findingsForUser, runAccountChecks, type CheckSnapshot } from "./account-checks.ts"
+import { countBySeverity, findingsForUser, runAccountChecks, snapshotName, type CheckSnapshot } from "./account-checks.ts"
 
 const now = new Date("2026-11-10T08:00:00Z")
 const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOString()
@@ -126,4 +126,21 @@ test("Befunde je Nutzer über Konto-Zugehörigkeit, Zählung nach Schwere", () =
   const all = runAccountChecks(s)
   assert.equal(findingsForUser(all, "u2", s.members).length, 1) // über Konto a1
   assert.deepEqual(countBySeverity(all), { error: 1, warning: 0, info: 0 })
+})
+
+test("Halo für Marken: Marke heißt nach Markenname, zählt nicht als zweite Person, ohne Google-Warnung", () => {
+  const s = healthy()
+  s.accounts[0].type = "individual"
+  s.members = s.members.filter(m => m.role === "owner")
+  s.authUsers = s.authUsers.filter(u => u.id === "u1")
+  s.appUsers = s.appUsers.filter(u => u.id === "u1")
+  s.persons = [
+    s.persons[0],
+    { id: "b1", account_id: "a1", kind: "brand", brand_name: "Lumara Energie", first_name: "", last_name: "", context: null, website_url: "https://lumara.de", created_at: daysAgo(30) },
+  ]
+  s.topics = [s.topics[0], { id: "tb", person_id: "b1", name: "Ökostrom", is_active: true, next_run_at: daysAgo(-20), last_run_at: daysAgo(8), created_at: daysAgo(30) }]
+  s.googleLatest = [s.googleLatest[0]]
+  assert.deepEqual(codes(s), [])
+  assert.equal(snapshotName(s.persons[1]), "Lumara Energie")
+  assert.equal(snapshotName(s.persons[0]), "Anna Muster")
 })

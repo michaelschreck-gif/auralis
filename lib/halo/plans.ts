@@ -10,7 +10,7 @@
  * Reine Funktionen, keine Datenbank.
  */
 
-import type { FrequencyType, PlanType } from "../supabase/halo.types"
+import type { FrequencyType, PlanType, SubjectKind } from "../supabase/halo.types"
 
 export type PlanLimits = {
   label: string
@@ -24,6 +24,13 @@ export type PlanLimits = {
   googleIntervalDays: number
   /** Wochenbrief nur im ersten Wochenbrief des Monats. */
   monthlyBrief: boolean
+  /**
+   * Messgegenstände je Art und Konto (Halo für Marken); null = keine Grenze.
+   * Offener Punkt, Vorschlag bis zu Michaels Entscheidung: im Check je eine Person und eine Marke.
+   */
+  subjectsPerKind: Record<SubjectKind, number | null>
+  /** Google-Messung auch für Marken (Konzept: nur Halo Plus). */
+  brandGoogle: boolean
 }
 
 export const PLAN_LIMITS: Record<PlanType, PlanLimits> = {
@@ -35,6 +42,8 @@ export const PLAN_LIMITS: Record<PlanType, PlanLimits> = {
     manualIntervalDays: 30,
     googleIntervalDays: 30,
     monthlyBrief: true,
+    subjectsPerKind: { person: 1, brand: 1 },
+    brandGoogle: false,
   },
   starter: {
     label: "Halo Plus",
@@ -44,6 +53,8 @@ export const PLAN_LIMITS: Record<PlanType, PlanLimits> = {
     manualIntervalDays: null,
     googleIntervalDays: 7,
     monthlyBrief: false,
+    subjectsPerKind: { person: null, brand: null },
+    brandGoogle: true,
   },
   pro: {
     label: "Pro",
@@ -53,6 +64,8 @@ export const PLAN_LIMITS: Record<PlanType, PlanLimits> = {
     manualIntervalDays: null,
     googleIntervalDays: 7,
     monthlyBrief: false,
+    subjectsPerKind: { person: null, brand: null },
+    brandGoogle: true,
   },
   enterprise: {
     label: "Team/Agentur",
@@ -62,6 +75,8 @@ export const PLAN_LIMITS: Record<PlanType, PlanLimits> = {
     manualIntervalDays: null,
     googleIntervalDays: 7,
     monthlyBrief: false,
+    subjectsPerKind: { person: null, brand: null },
+    brandGoogle: true,
   },
 }
 
@@ -85,6 +100,12 @@ export function nextManualAllowedAt(plan: PlanType, lastManualAt: string | null,
   if (days === null || !lastManualAt) return null
   const next = new Date(Date.parse(lastManualAt) + days * 24 * 60 * 60 * 1000)
   return next > now ? next : null
+}
+
+/** Darf das Konto einen weiteren Messgegenstand dieser Art anlegen? `existing` = vorhandene dieser Art. */
+export function canAddSubject(plan: PlanType | null | undefined, kind: SubjectKind, existing: number): boolean {
+  const max = planLimits(plan).subjectsPerKind[kind]
+  return max === null || existing < max
 }
 
 /** Erster Montag des Monats (Tag 1–7) – dann bekommen Check-Konten ihren Brief. */

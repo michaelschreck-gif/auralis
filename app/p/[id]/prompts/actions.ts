@@ -15,7 +15,7 @@
 import { after } from "next/server"
 import { revalidatePath } from "next/cache"
 import { createHaloServerClient, createHaloServiceClient } from "@/lib/supabase/halo"
-import { personDisplayName } from "@/lib/halo/measure"
+import { subjectDisplayName } from "@/lib/halo/subject-names"
 import { mentionsName } from "@/lib/halo/prompt-set"
 import { loadTrackingOverview, trackingUi } from "@/lib/halo/tracking-load"
 import { runTrackingMeasurement } from "@/lib/halo/tracking-measure"
@@ -39,11 +39,11 @@ async function editContext(personId: string): Promise<Ctx | { error: string }> {
   const db = await createHaloServerClient()
   const { data: { user } } = await db.auth.getUser()
   if (!user) return { error: "Bitte melde dich erneut an." }
-  const { data: person } = await db.from("persons").select("id, first_name, last_name").eq("id", personId).maybeSingle()
+  const { data: person } = await db.from("persons").select("id, first_name, last_name, kind, brand_name").eq("id", personId).maybeSingle()
   if (!person) return { error: "Kein Zugriff auf diese Person." }
   const ui = await trackingUi(db, personId)
   if (!ui.enabled) return { error: "Diese Funktion ist noch nicht freigeschaltet." }
-  return { personId, personName: personDisplayName(person), plan: ui.plan, service: createHaloServiceClient() }
+  return { personId, personName: subjectDisplayName(person), plan: ui.plan, service: createHaloServiceClient() }
 }
 
 function cleanText(raw: string): string {
